@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impact Pathway Editor</title>
+<style>
+/*__STYLE__*/
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">Impact Pathway Editor <span id="docTitle" class="doc-title"></span></div>
+  <div class="tb-group">
+    <button data-act="new" title="Start an empty pathway">New</button>
+    <button data-act="open" title="Open a YAML file (or drop it on the window)">Open…</button>
+    <select id="exampleSelect" title="Load an example pathway"><option value="">Examples…</option></select>
+    <button data-act="save" class="primary" title="Download as YAML (Ctrl/Cmd+S)">Save YAML</button>
+  </div>
+  <div class="tb-group">
+    <button data-act="png" title="Export the graph as PNG">PNG</button>
+    <button data-act="svg" title="Export the graph as SVG">SVG</button>
+  </div>
+  <div class="tb-group">
+    <button data-act="undo" title="Undo (Ctrl/Cmd+Z)">↶</button>
+    <button data-act="redo" title="Redo (Ctrl/Cmd+Shift+Z)">↷</button>
+    <button data-act="arrange" title="Reorder entries to reduce crossing links">Tidy</button>
+    <button data-act="zoomout" title="Zoom out">−</button>
+    <button data-act="zoomfit" title="Fit to window" id="zoomLabel">100%</button>
+    <button data-act="zoomin" title="Zoom in">+</button>
+  </div>
+  <div class="tb-group right">
+    <button id="checkBadge" data-act="check" class="badge" title="Schema check"></button>
+    <button data-act="assistant" id="assistantToggle" title="Show or hide the AI assistant">Assistant</button>
+  </div>
+  <input type="file" id="fileInput" accept=".yaml,.yml,text/yaml" hidden>
+</header>
+<main id="layout">
+  <section id="canvasWrap">
+    <div id="canvas"></div>
+    <div id="canvasHelp">Click an entry to edit it · drag the ● handle onto an entry in the next column to link · drag entries up/down to reorder · Delete removes the selection</div>
+  </section>
+  <aside id="inspector">
+    <nav class="tabs">
+      <button data-tab="selection">Selection</button>
+      <button data-tab="overview">Overview</button>
+      <button data-tab="check">Check</button>
+      <button data-tab="yaml">YAML</button>
+    </nav>
+    <div id="tab-selection" class="tab"></div>
+    <div id="tab-overview" class="tab"></div>
+    <div id="tab-check" class="tab"></div>
+    <div id="tab-yaml" class="tab"></div>
+  </aside>
+  <aside id="assistant" hidden>
+    <div class="as-head">
+      <strong>Assistant</strong>
+      <span class="spacer"></span>
+      <button id="asNew" title="Start a new conversation">New chat</button>
+      <button id="asSettingsBtn" title="Settings">⚙</button>
+    </div>
+    <div id="asSettings" class="as-settings"></div>
+    <div id="asLog" class="as-log"></div>
+    <div class="as-quick" id="asQuick"></div>
+    <form id="asForm" class="as-form">
+      <textarea id="asInput" rows="3" placeholder="Ask about your pathway, or ask the assistant to change it… (Enter to send, Shift+Enter for a new line)"></textarea>
+      <div class="as-form-row">
+        <span id="asStatus" class="muted"></span>
+        <span class="spacer"></span>
+        <button type="button" id="asStop" hidden>Stop</button>
+        <button type="submit" class="primary" id="asSend">Send</button>
+      </div>
+    </form>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+/*__JSYAML__*/
+</script>
+<script>
+window.__IPE_DATA__ = /*__DATA__*/;
+</script>
+<script>
+/*__APP__*/
+</script>
+</body>
+</html>

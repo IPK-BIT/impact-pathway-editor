@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impact Pathway Editor</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --line: #dde1e6; --text: #1f2933; --muted: #6b7682;
+  --accent: #d0673a; --accent-dark: #a9502a; --err: #c62828; --warn: #b7791f; --hint: #3b6ea5;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--text); background: var(--bg); font-size: 14px; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: #b8c0c8; background: #fafbfc; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover { background: var(--accent-dark); }
+button.danger { color: var(--err); }
+button:disabled { opacity: .5; cursor: default; }
+select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; }
+input[type=text], input[type=password], textarea, select.full { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; }
+textarea { resize: vertical; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #f0b79d; border-color: var(--accent); }
+.muted { color: var(--muted); font-size: 12px; }
+.spacer { flex: 1; }
+
+#topbar { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#topbar .brand { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+#topbar .doc-title { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.tb-group { display: flex; gap: 4px; align-items: center; }
+.tb-group.right { margin-left: auto; }
+.badge.ok { color: #2e7d32; border-color: #a5d6a7; }
+.badge.bad { color: var(--err); border-color: #ef9a9a; }
+#assistantToggle.on { background: #fdf0ea; border-color: var(--accent); }
+
+#layout { display: flex; height: calc(100% - 48px); }
+#canvasWrap { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+#canvas { flex: 1; overflow: auto; }
+#canvas svg { display: block; user-select: none; }
+#canvasHelp { font-size: 11px; color: var(--muted); padding: 4px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+
+#inspector { width: 390px; min-width: 300px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; border-radius: 0; flex: 1; padding: 10px 4px; border-bottom: 2px solid transparent; background: none; }
+.tabs button.active { border-bottom-color: var(--accent); font-weight: 600; }
+.tab { flex: 1; overflow: auto; padding: 12px 14px 40px; display: none; }
+.tab.active { display: block; }
+
+.field { margin-bottom: 10px; }
+.field > label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+.field > label .req { color: var(--accent); margin-left: 2px; }
+.help { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; display: flex; align-items: center; }
+h3.sec:first-child { margin-top: 0; }
+h3.sec button { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 12px; padding: 2px 8px; }
+.ins-head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.ins-head .stage-pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+.ins-head .actions { margin-left: auto; display: flex; gap: 4px; }
+.ins-head .actions button { padding: 2px 8px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: #eef1f4; border-radius: 12px; padding: 2px 4px 2px 9px; font-size: 12px; }
+.chip.main { background: #fdf0ea; border: 1px solid #f0b79d; }
+.chip button { border: none; background: none; padding: 0 4px; font-size: 13px; line-height: 1; color: var(--muted); }
+.chips select, .chips input { width: auto; font-size: 12px; padding: 2px 4px; }
+
+.linklist { border: 1px solid var(--line); border-radius: 6px; max-height: 180px; overflow: auto; }
+.linklist label { display: flex; gap: 6px; padding: 4px 8px; font-size: 12px; align-items: flex-start; cursor: pointer; border-bottom: 1px solid #f0f2f4; }
+.linklist label:last-child { border-bottom: none; }
+.linklist label:hover { background: #fafbfc; }
+.linklist code { color: var(--muted); }
+
+details.card { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; background: #fcfcfd; }
+details.card > summary { padding: 6px 8px; cursor: pointer; font-size: 13px; display: flex; gap: 6px; align-items: center; list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::before { content: "▸"; color: var(--muted); }
+details.card[open] > summary::before { content: "▾"; }
+details.card > summary .sum-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.card > summary button { padding: 0 6px; font-size: 12px; }
+details.card .card-body { padding: 4px 10px 8px; }
+.empty-note { font-size: 12px; color: var(--muted); font-style: italic; margin: 4px 0; }
+pre.extra { background: #f4f5f7; padding: 8px; border-radius: 6px; font-size: 11px; overflow: auto; }
+
+.issue { display: flex; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 12.5px; cursor: default; margin-bottom: 4px; background: #fafbfc; border: 1px solid #eef0f2; }
+.issue.clickable { cursor: pointer; }
+.issue.clickable:hover { border-color: #c8ced4; }
+.issue .lvl { font-weight: 700; font-size: 10px; text-transform: uppercase; min-width: 52px; padding-top: 2px; }
+.issue.error .lvl { color: var(--err); } .issue.warning .lvl { color: var(--warn); } .issue.hint .lvl { color: var(--hint); }
+
+#yamlText { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; min-height: 60vh; white-space: pre; }
+
+#assistant { width: 400px; min-width: 320px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+#assistant[hidden] { display: none; }
+.as-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.as-head button { padding: 2px 8px; }
+.as-settings { padding: 10px 12px; border-bottom: 1px solid var(--line); background: #fbfbfc; font-size: 13px; }
+.as-settings[hidden] { display: none; }
+.as-settings .note { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.as-log { flex: 1; overflow: auto; padding: 10px 12px; }
+.msg { margin-bottom: 10px; line-height: 1.45; font-size: 13.5px; }
+.msg.user { background: #fdf0ea; border-radius: 10px; padding: 7px 10px; margin-left: 30px; white-space: pre-wrap; }
+.msg.assistant p { margin: 0 0 6px; }
+.msg.assistant ul, .msg.assistant ol { margin: 0 0 6px; padding-left: 20px; }
+.msg.assistant code { background: #f1f3f5; padding: 0 3px; border-radius: 3px; font-size: 12px; }
+.msg.assistant pre { background: #f1f3f5; padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
+.msg.assistant h4 { margin: 8px 0 4px; font-size: 13.5px; }
+.msg.tool { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; margin: -4px 0 6px; }
+.msg.tool.err { color: var(--err); }
+.msg.note { font-size: 12px; color: var(--warn); font-style: italic; }
+.as-quick { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 12px 0; }
+.as-quick button { font-size: 11.5px; padding: 2px 8px; border-radius: 12px; }
+.as-form { padding: 8px 12px 10px; }
+.as-form-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.as-empty { color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #263238; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 70vw; z-index: 50; }
+#toast.show { opacity: .95; }
+body.dragover #canvasWrap { outline: 3px dashed var(--accent); outline-offset: -6px; }
+
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">Impact Pathway Editor <span id="docTitle" class="doc-title"></span></div>
+  <div class="tb-group">
+    <button data-act="new" title="Start an empty pathway">New</button>
+    <button data-act="open" title="Open a YAML file (or drop it on the window)">Open…</button>
+    <select id="exampleSelect" title="Load an example pathway"><option value="">Examples…</option></select>
+    <button data-act="save" class="primary" title="Download as YAML (Ctrl/Cmd+S)">Save YAML</button>
+  </div>
+  <div class="tb-group">
+    <button data-act="png" title="Export the graph as PNG">PNG</button>
+    <button data-act="svg" title="Export the graph as SVG">SVG</button>
+  </div>
+  <div class="tb-group">
+    <button data-act="undo" title="Undo (Ctrl/Cmd+Z)">↶</button>
+    <button data-act="redo" title="Redo (Ctrl/Cmd+Shift+Z)">↷</button>
+    <button data-act="arrange" title="Reorder entries to reduce crossing links">Tidy</button>
+    <button data-act="zoomout" title="Zoom out">−</button>
+    <button data-act="zoomfit" title="Fit to window" id="zoomLabel">100%</button>
+    <button data-act="zoomin" title="Zoom in">+</button>
+  </div>
+  <div class="tb-group right">
+    <button id="checkBadge" data-act="check" class="badge" title="Schema check"></button>
+    <button data-act="assistant" id="assistantToggle" title="Show or hide the AI assistant">Assistant</button>
+  </div>
+  <input type="file" id="fileInput" accept=".yaml,.yml,text/yaml" hidden>
+</header>
+<main id="layout">
+  <section id="canvasWrap">
+    <div id="canvas"></div>
+    <div id="canvasHelp">Click an entry to edit it · drag the ● handle onto an entry in the next column to link · drag entries up/down to reorder · Delete removes the selection</div>
+  </section>
+  <aside id="inspector">
+    <nav class="tabs">
+      <button data-tab="selection">Selection</button>
+      <button data-tab="overview">Overview</button>
+      <button data-tab="check">Check</button>
+      <button data-tab="yaml">YAML</button>
+    </nav>
+    <div id="tab-selection" class="tab"></div>
+    <div id="tab-overview" class="tab"></div>
+    <div id="tab-check" class="tab"></div>
+    <div id="tab-yaml" class="tab"></div>
+  </aside>
+  <aside id="assistant" hidden>
+    <div class="as-head">
+      <strong>Assistant</strong>
+      <span class="spacer"></span>
+      <button id="asNew" title="Start a new conversation">New chat</button>
+      <button id="asSettingsBtn" title="Settings">⚙</button>
+    </div>
+    <div id="asSettings" class="as-settings"></div>
+    <div id="asLog" class="as-log"></div>
+    <div class="as-quick" id="asQuick"></div>
+    <form id="asForm" class="as-form">
+      <textarea id="asInput" rows="3" placeholder="Ask about your pathway, or ask the assistant to change it… (Enter to send, Shift+Enter for a new line)"></textarea>
+      <div class="as-form-row">
+        <span id="asStatus" class="muted"></span>
+        <span class="spacer"></span>
+        <button type="button" id="asStop" hidden>Stop</button>
+        <button type="submit" class="primary" id="asSend">Send</button>
+      </div>
+    </form>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+/*! js-yaml 4.1.0 https://github.com/nodeca/js-yaml @license MIT */
+!function(e,t){"object"==typeof exports&&"undefined"!=typeof module?t(exports):"function"==typeof define&&define.amd?define(["exports"],t):t((e="undefined"!=typeof globalThis?globalThis:e||self).jsyaml={})}(this,(function(e){"use strict";function t(e){return null==e}var n={isNothing:t,isObject:function(e){return"object"==typeof e&&null!==e},toArray:function(e){return Array.isArray(e)?e:t(e)?[]:[e]},repeat:function(e,t){var n,i="";for(n=0;n<t;n+=1)i+=e;return i},isNegativeZero:function(e){return 0===e&&Number.NEGATIVE_INFINITY===1/e},extend:function(e,t){var n,i,r,o;if(t)for(n=0,i=(o=Object.keys(t)).length;n<i;n+=1)e[r=o[n]]=t[r];return e}};function i(e,t){var n="",i=e.reason||"(unknown reason)";return e.mark?(e.mark.name&&(n+='in "'+e.mark.name+'" '),n+="("+(e.mark.line+1)+":"+(e.mark.column+1)+")",!t&&e.mark.snippet&&(n+="\n\n"+e.mark.snippet),i+" "+n):i}function r(e,t){Error.call(this),this.name="YAMLException",this.reason=e,this.mark=t,this.message=i(this,!1),Error.captureStackTrace?Error.captureStackTrace(this,this.constructor):this.stack=(new Error).stack||""}r.prototype=Object.create(Error.prototype),r.prototype.constructor=r,r.prototype.toString=function(e){return this.name+": "+i(this,e)};var o=r;function a(e,t,n,i,r){var o="",a="",l=Math.floor(r/2)-1;return i-t>l&&(t=i-l+(o=" ... ").length),n-i>l&&(n=i+l-(a=" ...").length),{str:o+e.slice(t,n).replace(/\t/g,"→")+a,pos:i-t+o.length}}function l(e,t){return n.repeat(" ",t-e.length)+e}var c=function(e,t){if(t=Object.create(t||null),!e.buffer)return null;t.maxLength||(t.maxLength=79),"number"!=typeof t.indent&&(t.indent=1),"number"!=typeof t.linesBefore&&(t.linesBefore=3),"number"!=typeof t.linesAfter&&(t.linesAfter=2);for(var i,r=/\r?\n|\r|\0/g,o=[0],c=[],s=-1;i=r.exec(e.buffer);)c.push(i.index),o.push(i.index+i[0].length),e.position<=i.index&&s<0&&(s=o.length-2);s<0&&(s=o.length-1);var u,p,f="",d=Math.min(e.line+t.linesAfter,c.length).toString().length,h=t.maxLength-(t.indent+d+3);for(u=1;u<=t.linesBefore&&!(s-u<0);u++)p=a(e.buffer,o[s-u],c[s-u],e.position-(o[s]-o[s-u]),h),f=n.repeat(" ",t.indent)+l((e.line-u+1).toString(),d)+" | "+p.str+"\n"+f;for(p=a(e.buffer,o[s],c[s],e.position,h),f+=n.repeat(" ",t.indent)+l((e.line+1).toString(),d)+" | "+p.str+"\n",f+=n.repeat("-",t.indent+d+3+p.pos)+"^\n",u=1;u<=t.linesAfter&&!(s+u>=c.length);u++)p=a(e.buffer,o[s+u],c[s+u],e.position-(o[s]-o[s+u]),h),f+=n.repeat(" ",t.indent)+l((e.line+u+1).toString(),d)+" | "+p.str+"\n";return f.replace(/\n$/,"")},s=["kind","multi","resolve","construct","instanceOf","predicate","represent","representName","defaultStyle","styleAliases"],u=["scalar","sequence","mapping"];var p=function(e,t){if(t=t||{},Object.keys(t).forEach((function(t){if(-1===s.indexOf(t))throw new o('Unknown option "'+t+'" is met in definition of "'+e+'" YAML type.')})),this.options=t,this.tag=e,this.kind=t.kind||null,this.resolve=t.resolve||function(){return!0},this.construct=t.construct||function(e){return e},this.instanceOf=t.instanceOf||null,this.predicate=t.predicate||null,this.represent=t.represent||null,this.representName=t.representName||null,this.defaultStyle=t.defaultStyle||null,this.multi=t.multi||!1,this.styleAliases=function(e){var t={};return null!==e&&Object.keys(e).forEach((function(n){e[n].forEach((function(e){t[String(e)]=n}))})),t}(t.styleAliases||null),-1===u.indexOf(this.kind))throw new o('Unknown kind "'+this.kind+'" is specified for "'+e+'" YAML type.')};function f(e,t){var n=[];return e[t].forEach((function(e){var t=n.length;n.forEach((function(n,i){n.tag===e.tag&&n.kind===e.kind&&n.multi===e.multi&&(t=i)})),n[t]=e})),n}function d(e){return this.extend(e)}d.prototype.extend=function(e){var t=[],n=[];if(e instanceof p)n.push(e);else if(Array.isArray(e))n=n.concat(e);else{if(!e||!Array.isArray(e.implicit)&&!Array.isArray(e.explicit))throw new o("Schema.extend argument should be a Type, [ Type ], or a schema definition ({ implicit: [...], explicit: [...] })");e.implicit&&(t=t.concat(e.implicit)),e.explicit&&(n=n.concat(e.explicit))}t.forEach((function(e){if(!(e instanceof p))throw new o("Specified list of YAML types (or a single Type object) contains a non-Type object.");if(e.loadKind&&"scalar"!==e.loadKind)throw new o("There is a non-scalar type in the implicit list of a schema. Implicit resolving of such types is not supported.");if(e.multi)throw new o("There is a multi type in the implicit list of a schema. Multi tags can only be listed as explicit.")})),n.forEach((function(e){if(!(e instanceof p))throw new o("Specified list of YAML types (or a single Type object) contains a non-Type object.")}));var i=Object.create(d.prototype);return i.implicit=(this.implicit||[]).concat(t),i.explicit=(this.explicit||[]).concat(n),i.compiledImplicit=f(i,"implicit"),i.compiledExplicit=f(i,"explicit"),i.compiledTypeMap=function(){var e,t,n={scalar:{},sequence:{},mapping:{},fallback:{},multi:{scalar:[],sequence:[],mapping:[],fallback:[]}};function i(e){e.multi?(n.multi[e.kind].push(e),n.multi.fallback.push(e)):n[e.kind][e.tag]=n.fallback[e.tag]=e}for(e=0,t=arguments.length;e<t;e+=1)arguments[e].forEach(i);return n}(i.compiledImplicit,i.compiledExplicit),i};var h=d,g=new p("tag:yaml.org,2002:str",{kind:"scalar",construct:function(e){return null!==e?e:""}}),m=new p("tag:yaml.org,2002:seq",{kind:"sequence",construct:function(e){return null!==e?e:[]}}),y=new p("tag:yaml.org,2002:map",{kind:"mapping",construct:function(e){return null!==e?e:{}}}),b=new h({explicit:[g,m,y]});var A=new p("tag:yaml.org,2002:null",{kind:"scalar",resolve:function(e){if(null===e)return!0;var t=e.length;return 1===t&&"~"===e||4===t&&("null"===e||"Null"===e||"NULL"===e)},construct:function(){return null},predicate:function(e){return null===e},represent:{canonical:function(){return"~"},lowercase:function(){return"null"},uppercase:function(){return"NULL"},camelcase:function(){return"Null"},empty:function(){return""}},defaultStyle:"lowercase"});var v=new p("tag:yaml.org,2002:bool",{kind:"scalar",resolve:function(e){if(null===e)return!1;var t=e.length;return 4===t&&("true"===e||"True"===e||"TRUE"===e)||5===t&&("false"===e||"False"===e||"FALSE"===e)},construct:function(e){return"true"===e||"True"===e||"TRUE"===e},predicate:function(e){return"[object Boolean]"===Object.prototype.toString.call(e)},represent:{lowercase:function(e){return e?"true":"false"},uppercase:function(e){return e?"TRUE":"FALSE"},camelcase:function(e){return e?"True":"False"}},defaultStyle:"lowercase"});function w(e){return 48<=e&&e<=55}function k(e){return 48<=e&&e<=57}var C=new p("tag:yaml.org,2002:int",{kind:"scalar",resolve:function(e){if(null===e)return!1;var t,n,i=e.length,r=0,o=!1;if(!i)return!1;if("-"!==(t=e[r])&&"+"!==t||(t=e[++r]),"0"===t){if(r+1===i)return!0;if("b"===(t=e[++r])){for(r++;r<i;r++)if("_"!==(t=e[r])){if("0"!==t&&"1"!==t)return!1;o=!0}return o&&"_"!==t}if("x"===t){for(r++;r<i;r++)if("_"!==(t=e[r])){if(!(48<=(n=e.charCodeAt(r))&&n<=57||65<=n&&n<=70||97<=n&&n<=102))return!1;o=!0}return o&&"_"!==t}if("o"===t){for(r++;r<i;r++)if("_"!==(t=e[r])){if(!w(e.charCodeAt(r)))return!1;o=!0}return o&&"_"!==t}}if("_"===t)return!1;for(;r<i;r++)if("_"!==(t=e[r])){if(!k(e.charCodeAt(r)))return!1;o=!0}return!(!o||"_"===t)},construct:function(e){var t,n=e,i=1;if(-1!==n.indexOf("_")&&(n=n.replace(/_/g,"")),"-"!==(t=n[0])&&"+"!==t||("-"===t&&(i=-1),t=(n=n.slice(1))[0]),"0"===n)return 0;if("0"===t){if("b"===n[1])return i*parseInt(n.slice(2),2);if("x"===n[1])return i*parseInt(n.slice(2),16);if("o"===n[1])return i*parseInt(n.slice(2),8)}return i*parseInt(n,10)},predicate:function(e){return"[object Number]"===Object.prototype.toString.call(e)&&e%1==0&&!n.isNegativeZero(e)},represent:{binary:function(e){return e>=0?"0b"+e.toString(2):"-0b"+e.toString(2).slice(1)},octal:function(e){return e>=0?"0o"+e.toString(8):"-0o"+e.toString(8).slice(1)},decimal:function(e){return e.toString(10)},hexadecimal:function(e){return e>=0?"0x"+e.toString(16).toUpperCase():"-0x"+e.toString(16).toUpperCase().slice(1)}},defaultStyle:"decimal",styleAliases:{binary:[2,"bin"],octal:[8,"oct"],decimal:[10,"dec"],hexadecimal:[16,"hex"]}}),x=new RegExp("^(?:[-+]?(?:[0-9][0-9_]*)(?:\\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?|\\.[0-9_]+(?:[eE][-+]?[0-9]+)?|[-+]?\\.(?:inf|Inf|INF)|\\.(?:nan|NaN|NAN))$");var I=/^[-+]?[0-9]+e/;var S=new p("tag:yaml.org,2002:float",{kind:"scalar",resolve:function(e){return null!==e&&!(!x.test(e)||"_"===e[e.length-1])},construct:function(e){var t,n;return n="-"===(t=e.replace(/_/g,"").toLowerCase())[0]?-1:1,"+-".indexOf(t[0])>=0&&(t=t.slice(1)),".inf"===t?1===n?Number.POSITIVE_INFINITY:Number.NEGATIVE_INFINITY:".nan"===t?NaN:n*parseFloat(t,10)},predicate:function(e){return"[object Number]"===Object.prototype.toString.call(e)&&(e%1!=0||n.isNegativeZero(e))},represent:function(e,t){var i;if(isNaN(e))switch(t){case"lowercase":return".nan";case"uppercase":return".NAN";case"camelcase":return".NaN"}else if(Number.POSITIVE_INFINITY===e)switch(t){case"lowercase":return".inf";case"uppercase":return".INF";case"camelcase":return".Inf"}else if(Number.NEGATIVE_INFINITY===e)switch(t){case"lowercase":return"-.inf";case"uppercase":return"-.INF";case"camelcase":return"-.Inf"}else if(n.isNegativeZero(e))return"-0.0";return i=e.toString(10),I.test(i)?i.replace("e",".e"):i},defaultStyle:"lowercase"}),O=b.extend({implicit:[A,v,C,S]}),j=O,T=new RegExp("^([0-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9])$"),N=new RegExp("^([0-9][0-9][0-9][0-9])-([0-9][0-9]?)-([0-9][0-9]?)(?:[Tt]|[ \\t]+)([0-9][0-9]?):([0-9][0-9]):([0-9][0-9])(?:\\.([0-9]*))?(?:[ \\t]*(Z|([-+])([0-9][0-9]?)(?::([0-9][0-9]))?))?$");var F=new p("tag:yaml.org,2002:timestamp",{kind:"scalar",resolve:function(e){return null!==e&&(null!==T.exec(e)||null!==N.exec(e))},construct:function(e){var t,n,i,r,o,a,l,c,s=0,u=null;if(null===(t=T.exec(e))&&(t=N.exec(e)),null===t)throw new Error("Date resolve error");if(n=+t[1],i=+t[2]-1,r=+t[3],!t[4])return new Date(Date.UTC(n,i,r));if(o=+t[4],a=+t[5],l=+t[6],t[7]){for(s=t[7].slice(0,3);s.length<3;)s+="0";s=+s}return t[9]&&(u=6e4*(60*+t[10]+ +(t[11]||0)),"-"===t[9]&&(u=-u)),c=new Date(Date.UTC(n,i,r,o,a,l,s)),u&&c.setTime(c.getTime()-u),c},instanceOf:Date,represent:function(e){return e.toISOString()}});var E=new p("tag:yaml.org,2002:merge",{kind:"scalar",resolve:function(e){return"<<"===e||null===e}}),M="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\n\r";var L=new p("tag:yaml.org,2002:binary",{kind:"scalar",resolve:function(e){if(null===e)return!1;var t,n,i=0,r=e.length,o=M;for(n=0;n<r;n++)if(!((t=o.indexOf(e.charAt(n)))>64)){if(t<0)return!1;i+=6}return i%8==0},construct:function(e){var t,n,i=e.replace(/[\r\n=]/g,""),r=i.length,o=M,a=0,l=[];for(t=0;t<r;t++)t%4==0&&t&&(l.push(a>>16&255),l.push(a>>8&255),l.push(255&a)),a=a<<6|o.indexOf(i.charAt(t));return 0===(n=r%4*6)?(l.push(a>>16&255),l.push(a>>8&255),l.push(255&a)):18===n?(l.push(a>>10&255),l.push(a>>2&255)):12===n&&l.push(a>>4&255),new Uint8Array(l)},predicate:function(e){return"[object Uint8Array]"===Object.prototype.toString.call(e)},represent:function(e){var t,n,i="",r=0,o=e.length,a=M;for(t=0;t<o;t++)t%3==0&&t&&(i+=a[r>>18&63],i+=a[r>>12&63],i+=a[r>>6&63],i+=a[63&r]),r=(r<<8)+e[t];return 0===(n=o%3)?(i+=a[r>>18&63],i+=a[r>>12&63],i+=a[r>>6&63],i+=a[63&r]):2===n?(i+=a[r>>10&63],i+=a[r>>4&63],i+=a[r<<2&63],i+=a[64]):1===n&&(i+=a[r>>2&63],i+=a[r<<4&63],i+=a[64],i+=a[64]),i}}),_=Object.prototype.hasOwnProperty,D=Object.prototype.toString;var U=new p("tag:yaml.org,2002:omap",{kind:"sequence",resolve:function(e){if(null===e)return!0;var t,n,i,r,o,a=[],l=e;for(t=0,n=l.length;t<n;t+=1){if(i=l[t],o=!1,"[object Object]"!==D.call(i))return!1;for(r in i)if(_.call(i,r)){if(o)return!1;o=!0}if(!o)return!1;if(-1!==a.indexOf(r))return!1;a.push(r)}return!0},construct:function(e){return null!==e?e:[]}}),q=Object.prototype.toString;var Y=new p("tag:yaml.org,2002:pairs",{kind:"sequence",resolve:function(e){if(null===e)return!0;var t,n,i,r,o,a=e;for(o=new Array(a.length),t=0,n=a.length;t<n;t+=1){if(i=a[t],"[object Object]"!==q.call(i))return!1;if(1!==(r=Object.keys(i)).length)return!1;o[t]=[r[0],i[r[0]]]}return!0},construct:function(e){if(null===e)return[];var t,n,i,r,o,a=e;for(o=new Array(a.length),t=0,n=a.length;t<n;t+=1)i=a[t],r=Object.keys(i),o[t]=[r[0],i[r[0]]];return o}}),R=Object.prototype.hasOwnProperty;var B=new p("tag:yaml.org,2002:set",{kind:"mapping",resolve:function(e){if(null===e)return!0;var t,n=e;for(t in n)if(R.call(n,t)&&null!==n[t])return!1;return!0},construct:function(e){return null!==e?e:{}}}),K=j.extend({implicit:[F,E],explicit:[L,U,Y,B]}),P=Object.prototype.hasOwnProperty,W=/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x84\x86-\x9F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/,H=/[\x85\u2028\u2029]/,$=/[,\[\]\{\}]/,G=/^(?:!|!!|![a-z\-]+!)$/i,V=/^(?:!|[^,\[\]\{\}])(?:%[0-9a-f]{2}|[0-9a-z\-#;\/\?:@&=\+\$,_\.!~\*'\(\)\[\]])*$/i;function Z(e){return Object.prototype.toString.call(e)}function J(e){return 10===e||13===e}function Q(e){return 9===e||32===e}function z(e){return 9===e||32===e||10===e||13===e}function X(e){return 44===e||91===e||93===e||123===e||125===e}function ee(e){var t;return 48<=e&&e<=57?e-48:97<=(t=32|e)&&t<=102?t-97+10:-1}function te(e){return 48===e?"\0":97===e?"":98===e?"\b":116===e||9===e?"\t":110===e?"\n":118===e?"\v":102===e?"\f":114===e?"\r":101===e?"":32===e?" ":34===e?'"':47===e?"/":92===e?"\\":78===e?"":95===e?" ":76===e?"\u2028":80===e?"\u2029":""}function ne(e){return e<=65535?String.fromCharCode(e):String.fromCharCode(55296+(e-65536>>10),56320+(e-65536&1023))}for(var ie=new Array(256),re=new Array(256),oe=0;oe<256;oe++)ie[oe]=te(oe)?1:0,re[oe]=te(oe);function ae(e,t){this.input=e,this.filename=t.filename||null,this.schema=t.schema||K,this.onWarning=t.onWarning||null,this.legacy=t.legacy||!1,this.json=t.json||!1,this.listener=t.listener||null,this.implicitTypes=this.schema.compiledImplicit,this.typeMap=this.schema.compiledTypeMap,this.length=e.length,this.position=0,this.line=0,this.lineStart=0,this.lineIndent=0,this.firstTabInLine=-1,this.documents=[]}function le(e,t){var n={name:e.filename,buffer:e.input.slice(0,-1),position:e.position,line:e.line,column:e.position-e.lineStart};return n.snippet=c(n),new o(t,n)}function ce(e,t){throw le(e,t)}function se(e,t){e.onWarning&&e.onWarning.call(null,le(e,t))}var ue={YAML:function(e,t,n){var i,r,o;null!==e.version&&ce(e,"duplication of %YAML directive"),1!==n.length&&ce(e,"YAML directive accepts exactly one argument"),null===(i=/^([0-9]+)\.([0-9]+)$/.exec(n[0]))&&ce(e,"ill-formed argument of the YAML directive"),r=parseInt(i[1],10),o=parseInt(i[2],10),1!==r&&ce(e,"unacceptable YAML version of the document"),e.version=n[0],e.checkLineBreaks=o<2,1!==o&&2!==o&&se(e,"unsupported YAML version of the document")},TAG:function(e,t,n){var i,r;2!==n.length&&ce(e,"TAG directive accepts exactly two arguments"),i=n[0],r=n[1],G.test(i)||ce(e,"ill-formed tag handle (first argument) of the TAG directive"),P.call(e.tagMap,i)&&ce(e,'there is a previously declared suffix for "'+i+'" tag handle'),V.test(r)||ce(e,"ill-formed tag prefix (second argument) of the TAG directive");try{r=decodeURIComponent(r)}catch(t){ce(e,"tag prefix is malformed: "+r)}e.tagMap[i]=r}};function pe(e,t,n,i){var r,o,a,l;if(t<n){if(l=e.input.slice(t,n),i)for(r=0,o=l.length;r<o;r+=1)9===(a=l.charCodeAt(r))||32<=a&&a<=1114111||ce(e,"expected valid JSON character");else W.test(l)&&ce(e,"the stream contains non-printable characters");e.result+=l}}function fe(e,t,i,r){var o,a,l,c;for(n.isObject(i)||ce(e,"cannot merge mappings; the provided source object is unacceptable"),l=0,c=(o=Object.keys(i)).length;l<c;l+=1)a=o[l],P.call(t,a)||(t[a]=i[a],r[a]=!0)}function de(e,t,n,i,r,o,a,l,c){var s,u;if(Array.isArray(r))for(s=0,u=(r=Array.prototype.slice.call(r)).length;s<u;s+=1)Array.isArray(r[s])&&ce(e,"nested arrays are not supported inside keys"),"object"==typeof r&&"[object Object]"===Z(r[s])&&(r[s]="[object Object]");if("object"==typeof r&&"[object Object]"===Z(r)&&(r="[object Object]"),r=String(r),null===t&&(t={}),"tag:yaml.org,2002:merge"===i)if(Array.isArray(o))for(s=0,u=o.length;s<u;s+=1)fe(e,t,o[s],n);else fe(e,t,o,n);else e.json||P.call(n,r)||!P.call(t,r)||(e.line=a||e.line,e.lineStart=l||e.lineStart,e.position=c||e.position,ce(e,"duplicated mapping key")),"__proto__"===r?Object.defineProperty(t,r,{configurable:!0,enumerable:!0,writable:!0,value:o}):t[r]=o,delete n[r];return t}function he(e){var t;10===(t=e.input.charCodeAt(e.position))?e.position++:13===t?(e.position++,10===e.input.charCodeAt(e.position)&&e.position++):ce(e,"a line break is expected"),e.line+=1,e.lineStart=e.position,e.firstTabInLine=-1}function ge(e,t,n){for(var i=0,r=e.input.charCodeAt(e.position);0!==r;){for(;Q(r);)9===r&&-1===e.firstTabInLine&&(e.firstTabInLine=e.position),r=e.input.charCodeAt(++e.position);if(t&&35===r)do{r=e.input.charCodeAt(++e.position)}while(10!==r&&13!==r&&0!==r);if(!J(r))break;for(he(e),r=e.input.charCodeAt(e.position),i++,e.lineIndent=0;32===r;)e.lineIndent++,r=e.input.charCodeAt(++e.position)}return-1!==n&&0!==i&&e.lineIndent<n&&se(e,"deficient indentation"),i}function me(e){var t,n=e.position;return!(45!==(t=e.input.charCodeAt(n))&&46!==t||t!==e.input.charCodeAt(n+1)||t!==e.input.charCodeAt(n+2)||(n+=3,0!==(t=e.input.charCodeAt(n))&&!z(t)))}function ye(e,t){1===t?e.result+=" ":t>1&&(e.result+=n.repeat("\n",t-1))}function be(e,t){var n,i,r=e.tag,o=e.anchor,a=[],l=!1;if(-1!==e.firstTabInLine)return!1;for(null!==e.anchor&&(e.anchorMap[e.anchor]=a),i=e.input.charCodeAt(e.position);0!==i&&(-1!==e.firstTabInLine&&(e.position=e.firstTabInLine,ce(e,"tab characters must not be used in indentation")),45===i)&&z(e.input.charCodeAt(e.position+1));)if(l=!0,e.position++,ge(e,!0,-1)&&e.lineIndent<=t)a.push(null),i=e.input.charCodeAt(e.position);else if(n=e.line,we(e,t,3,!1,!0),a.push(e.result),ge(e,!0,-1),i=e.input.charCodeAt(e.position),(e.line===n||e.lineIndent>t)&&0!==i)ce(e,"bad indentation of a sequence entry");else if(e.lineIndent<t)break;return!!l&&(e.tag=r,e.anchor=o,e.kind="sequence",e.result=a,!0)}function Ae(e){var t,n,i,r,o=!1,a=!1;if(33!==(r=e.input.charCodeAt(e.position)))return!1;if(null!==e.tag&&ce(e,"duplication of a tag property"),60===(r=e.input.charCodeAt(++e.position))?(o=!0,r=e.input.charCodeAt(++e.position)):33===r?(a=!0,n="!!",r=e.input.charCodeAt(++e.position)):n="!",t=e.position,o){do{r=e.input.charCodeAt(++e.position)}while(0!==r&&62!==r);e.position<e.length?(i=e.input.slice(t,e.position),r=e.input.charCodeAt(++e.position)):ce(e,"unexpected end of the stream within a verbatim tag")}else{for(;0!==r&&!z(r);)33===r&&(a?ce(e,"tag suffix cannot contain exclamation marks"):(n=e.input.slice(t-1,e.position+1),G.test(n)||ce(e,"named tag handle cannot contain such characters"),a=!0,t=e.position+1)),r=e.input.charCodeAt(++e.position);i=e.input.slice(t,e.position),$.test(i)&&ce(e,"tag suffix cannot contain flow indicator characters")}i&&!V.test(i)&&ce(e,"tag name cannot contain such characters: "+i);try{i=decodeURIComponent(i)}catch(t){ce(e,"tag name is malformed: "+i)}return o?e.tag=i:P.call(e.tagMap,n)?e.tag=e.tagMap[n]+i:"!"===n?e.tag="!"+i:"!!"===n?e.tag="tag:yaml.org,2002:"+i:ce(e,'undeclared tag handle "'+n+'"'),!0}function ve(e){var t,n;if(38!==(n=e.input.charCodeAt(e.position)))return!1;for(null!==e.anchor&&ce(e,"duplication of an anchor property"),n=e.input.charCodeAt(++e.position),t=e.position;0!==n&&!z(n)&&!X(n);)n=e.input.charCodeAt(++e.position);return e.position===t&&ce(e,"name of an anchor node must contain at least one character"),e.anchor=e.input.slice(t,e.position),!0}function we(e,t,i,r,o){var a,l,c,s,u,p,f,d,h,g=1,m=!1,y=!1;if(null!==e.listener&&e.listener("open",e),e.tag=null,e.anchor=null,e.kind=null,e.result=null,a=l=c=4===i||3===i,r&&ge(e,!0,-1)&&(m=!0,e.lineIndent>t?g=1:e.lineIndent===t?g=0:e.lineIndent<t&&(g=-1)),1===g)for(;Ae(e)||ve(e);)ge(e,!0,-1)?(m=!0,c=a,e.lineIndent>t?g=1:e.lineIndent===t?g=0:e.lineIndent<t&&(g=-1)):c=!1;if(c&&(c=m||o),1!==g&&4!==i||(d=1===i||2===i?t:t+1,h=e.position-e.lineStart,1===g?c&&(be(e,h)||function(e,t,n){var i,r,o,a,l,c,s,u=e.tag,p=e.anchor,f={},d=Object.create(null),h=null,g=null,m=null,y=!1,b=!1;if(-1!==e.firstTabInLine)return!1;for(null!==e.anchor&&(e.anchorMap[e.anchor]=f),s=e.input.charCodeAt(e.position);0!==s;){if(y||-1===e.firstTabInLine||(e.position=e.firstTabInLine,ce(e,"tab characters must not be used in indentation")),i=e.input.charCodeAt(e.position+1),o=e.line,63!==s&&58!==s||!z(i)){if(a=e.line,l=e.lineStart,c=e.position,!we(e,n,2,!1,!0))break;if(e.line===o){for(s=e.input.charCodeAt(e.position);Q(s);)s=e.input.charCodeAt(++e.position);if(58===s)z(s=e.input.charCodeAt(++e.position))||ce(e,"a whitespace character is expected after the key-value separator within a block mapping"),y&&(de(e,f,d,h,g,null,a,l,c),h=g=m=null),b=!0,y=!1,r=!1,h=e.tag,g=e.result;else{if(!b)return e.tag=u,e.anchor=p,!0;ce(e,"can not read an implicit mapping pair; a colon is missed")}}else{if(!b)return e.tag=u,e.anchor=p,!0;ce(e,"can not read a block mapping entry; a multiline key may not be an implicit key")}}else 63===s?(y&&(de(e,f,d,h,g,null,a,l,c),h=g=m=null),b=!0,y=!0,r=!0):y?(y=!1,r=!0):ce(e,"incomplete explicit mapping pair; a key node is missed; or followed by a non-tabulated empty line"),e.position+=1,s=i;if((e.line===o||e.lineIndent>t)&&(y&&(a=e.line,l=e.lineStart,c=e.position),we(e,t,4,!0,r)&&(y?g=e.result:m=e.result),y||(de(e,f,d,h,g,m,a,l,c),h=g=m=null),ge(e,!0,-1),s=e.input.charCodeAt(e.position)),(e.line===o||e.lineIndent>t)&&0!==s)ce(e,"bad indentation of a mapping entry");else if(e.lineIndent<t)break}return y&&de(e,f,d,h,g,null,a,l,c),b&&(e.tag=u,e.anchor=p,e.kind="mapping",e.result=f),b}(e,h,d))||function(e,t){var n,i,r,o,a,l,c,s,u,p,f,d,h=!0,g=e.tag,m=e.anchor,y=Object.create(null);if(91===(d=e.input.charCodeAt(e.position)))a=93,s=!1,o=[];else{if(123!==d)return!1;a=125,s=!0,o={}}for(null!==e.anchor&&(e.anchorMap[e.anchor]=o),d=e.input.charCodeAt(++e.position);0!==d;){if(ge(e,!0,t),(d=e.input.charCodeAt(e.position))===a)return e.position++,e.tag=g,e.anchor=m,e.kind=s?"mapping":"sequence",e.result=o,!0;h?44===d&&ce(e,"expected the node content, but found ','"):ce(e,"missed comma between flow collection entries"),f=null,l=c=!1,63===d&&z(e.input.charCodeAt(e.position+1))&&(l=c=!0,e.position++,ge(e,!0,t)),n=e.line,i=e.lineStart,r=e.position,we(e,t,1,!1,!0),p=e.tag,u=e.result,ge(e,!0,t),d=e.input.charCodeAt(e.position),!c&&e.line!==n||58!==d||(l=!0,d=e.input.charCodeAt(++e.position),ge(e,!0,t),we(e,t,1,!1,!0),f=e.result),s?de(e,o,y,p,u,f,n,i,r):l?o.push(de(e,null,y,p,u,f,n,i,r)):o.push(u),ge(e,!0,t),44===(d=e.input.charCodeAt(e.position))?(h=!0,d=e.input.charCodeAt(++e.position)):h=!1}ce(e,"unexpected end of the stream within a flow collection")}(e,d)?y=!0:(l&&function(e,t){var i,r,o,a,l,c=1,s=!1,u=!1,p=t,f=0,d=!1;if(124===(a=e.input.charCodeAt(e.position)))r=!1;else{if(62!==a)return!1;r=!0}for(e.kind="scalar",e.result="";0!==a;)if(43===(a=e.input.charCodeAt(++e.position))||45===a)1===c?c=43===a?3:2:ce(e,"repeat of a chomping mode identifier");else{if(!((o=48<=(l=a)&&l<=57?l-48:-1)>=0))break;0===o?ce(e,"bad explicit indentation width of a block scalar; it cannot be less than one"):u?ce(e,"repeat of an indentation width identifier"):(p=t+o-1,u=!0)}if(Q(a)){do{a=e.input.charCodeAt(++e.position)}while(Q(a));if(35===a)do{a=e.input.charCodeAt(++e.position)}while(!J(a)&&0!==a)}for(;0!==a;){for(he(e),e.lineIndent=0,a=e.input.charCodeAt(e.position);(!u||e.lineIndent<p)&&32===a;)e.lineIndent++,a=e.input.charCodeAt(++e.position);if(!u&&e.lineIndent>p&&(p=e.lineIndent),J(a))f++;else{if(e.lineIndent<p){3===c?e.result+=n.repeat("\n",s?1+f:f):1===c&&s&&(e.result+="\n");break}for(r?Q(a)?(d=!0,e.result+=n.repeat("\n",s?1+f:f)):d?(d=!1,e.result+=n.repeat("\n",f+1)):0===f?s&&(e.result+=" "):e.result+=n.repeat("\n",f):e.result+=n.repeat("\n",s?1+f:f),s=!0,u=!0,f=0,i=e.position;!J(a)&&0!==a;)a=e.input.charCodeAt(++e.position);pe(e,i,e.position,!1)}}return!0}(e,d)||function(e,t){var n,i,r;if(39!==(n=e.input.charCodeAt(e.position)))return!1;for(e.kind="scalar",e.result="",e.position++,i=r=e.position;0!==(n=e.input.charCodeAt(e.position));)if(39===n){if(pe(e,i,e.position,!0),39!==(n=e.input.charCodeAt(++e.position)))return!0;i=e.position,e.position++,r=e.position}else J(n)?(pe(e,i,r,!0),ye(e,ge(e,!1,t)),i=r=e.position):e.position===e.lineStart&&me(e)?ce(e,"unexpected end of the document within a single quoted scalar"):(e.position++,r=e.position);ce(e,"unexpected end of the stream within a single quoted scalar")}(e,d)||function(e,t){var n,i,r,o,a,l,c;if(34!==(l=e.input.charCodeAt(e.position)))return!1;for(e.kind="scalar",e.result="",e.position++,n=i=e.position;0!==(l=e.input.charCodeAt(e.position));){if(34===l)return pe(e,n,e.position,!0),e.position++,!0;if(92===l){if(pe(e,n,e.position,!0),J(l=e.input.charCodeAt(++e.position)))ge(e,!1,t);else if(l<256&&ie[l])e.result+=re[l],e.position++;else if((a=120===(c=l)?2:117===c?4:85===c?8:0)>0){for(r=a,o=0;r>0;r--)(a=ee(l=e.input.charCodeAt(++e.position)))>=0?o=(o<<4)+a:ce(e,"expected hexadecimal character");e.result+=ne(o),e.position++}else ce(e,"unknown escape sequence");n=i=e.position}else J(l)?(pe(e,n,i,!0),ye(e,ge(e,!1,t)),n=i=e.position):e.position===e.lineStart&&me(e)?ce(e,"unexpected end of the document within a double quoted scalar"):(e.position++,i=e.position)}ce(e,"unexpected end of the stream within a double quoted scalar")}(e,d)?y=!0:!function(e){var t,n,i;if(42!==(i=e.input.charCodeAt(e.position)))return!1;for(i=e.input.charCodeAt(++e.position),t=e.position;0!==i&&!z(i)&&!X(i);)i=e.input.charCodeAt(++e.position);return e.position===t&&ce(e,"name of an alias node must contain at least one character"),n=e.input.slice(t,e.position),P.call(e.anchorMap,n)||ce(e,'unidentified alias "'+n+'"'),e.result=e.anchorMap[n],ge(e,!0,-1),!0}(e)?function(e,t,n){var i,r,o,a,l,c,s,u,p=e.kind,f=e.result;if(z(u=e.input.charCodeAt(e.position))||X(u)||35===u||38===u||42===u||33===u||124===u||62===u||39===u||34===u||37===u||64===u||96===u)return!1;if((63===u||45===u)&&(z(i=e.input.charCodeAt(e.position+1))||n&&X(i)))return!1;for(e.kind="scalar",e.result="",r=o=e.position,a=!1;0!==u;){if(58===u){if(z(i=e.input.charCodeAt(e.position+1))||n&&X(i))break}else if(35===u){if(z(e.input.charCodeAt(e.position-1)))break}else{if(e.position===e.lineStart&&me(e)||n&&X(u))break;if(J(u)){if(l=e.line,c=e.lineStart,s=e.lineIndent,ge(e,!1,-1),e.lineIndent>=t){a=!0,u=e.input.charCodeAt(e.position);continue}e.position=o,e.line=l,e.lineStart=c,e.lineIndent=s;break}}a&&(pe(e,r,o,!1),ye(e,e.line-l),r=o=e.position,a=!1),Q(u)||(o=e.position+1),u=e.input.charCodeAt(++e.position)}return pe(e,r,o,!1),!!e.result||(e.kind=p,e.result=f,!1)}(e,d,1===i)&&(y=!0,null===e.tag&&(e.tag="?")):(y=!0,null===e.tag&&null===e.anchor||ce(e,"alias node should not have any properties")),null!==e.anchor&&(e.anchorMap[e.anchor]=e.result)):0===g&&(y=c&&be(e,h))),null===e.tag)null!==e.anchor&&(e.anchorMap[e.anchor]=e.result);else if("?"===e.tag){for(null!==e.result&&"scalar"!==e.kind&&ce(e,'unacceptable node kind for !<?> tag; it should be "scalar", not "'+e.kind+'"'),s=0,u=e.implicitTypes.length;s<u;s+=1)if((f=e.implicitTypes[s]).resolve(e.result)){e.result=f.construct(e.result),e.tag=f.tag,null!==e.anchor&&(e.anchorMap[e.anchor]=e.result);break}}else if("!"!==e.tag){if(P.call(e.typeMap[e.kind||"fallback"],e.tag))f=e.typeMap[e.kind||"fallback"][e.tag];else for(f=null,s=0,u=(p=e.typeMap.multi[e.kind||"fallback"]).length;s<u;s+=1)if(e.tag.slice(0,p[s].tag.length)===p[s].tag){f=p[s];break}f||ce(e,"unknown tag !<"+e.tag+">"),null!==e.result&&f.kind!==e.kind&&ce(e,"unacceptable node kind for !<"+e.tag+'> tag; it should be "'+f.kind+'", not "'+e.kind+'"'),f.resolve(e.result,e.tag)?(e.result=f.construct(e.result,e.tag),null!==e.anchor&&(e.anchorMap[e.anchor]=e.result)):ce(e,"cannot resolve a node with !<"+e.tag+"> explicit tag")}return null!==e.listener&&e.listener("close",e),null!==e.tag||null!==e.anchor||y}function ke(e){var t,n,i,r,o=e.position,a=!1;for(e.version=null,e.checkLineBreaks=e.legacy,e.tagMap=Object.create(null),e.anchorMap=Object.create(null);0!==(r=e.input.charCodeAt(e.position))&&(ge(e,!0,-1),r=e.input.charCodeAt(e.position),!(e.lineIndent>0||37!==r));){for(a=!0,r=e.input.charCodeAt(++e.position),t=e.position;0!==r&&!z(r);)r=e.input.charCodeAt(++e.position);for(i=[],(n=e.input.slice(t,e.position)).length<1&&ce(e,"directive name must not be less than one character in length");0!==r;){for(;Q(r);)r=e.input.charCodeAt(++e.position);if(35===r){do{r=e.input.charCodeAt(++e.position)}while(0!==r&&!J(r));break}if(J(r))break;for(t=e.position;0!==r&&!z(r);)r=e.input.charCodeAt(++e.position);i.push(e.input.slice(t,e.position))}0!==r&&he(e),P.call(ue,n)?ue[n](e,n,i):se(e,'unknown document directive "'+n+'"')}ge(e,!0,-1),0===e.lineIndent&&45===e.input.charCodeAt(e.position)&&45===e.input.charCodeAt(e.position+1)&&45===e.input.charCodeAt(e.position+2)?(e.position+=3,ge(e,!0,-1)):a&&ce(e,"directives end mark is expected"),we(e,e.lineIndent-1,4,!1,!0),ge(e,!0,-1),e.checkLineBreaks&&H.test(e.input.slice(o,e.position))&&se(e,"non-ASCII line breaks are interpreted as content"),e.documents.push(e.result),e.position===e.lineStart&&me(e)?46===e.input.charCodeAt(e.position)&&(e.position+=3,ge(e,!0,-1)):e.position<e.length-1&&ce(e,"end of the stream or a document separator is expected")}function Ce(e,t){t=t||{},0!==(e=String(e)).length&&(10!==e.charCodeAt(e.length-1)&&13!==e.charCodeAt(e.length-1)&&(e+="\n"),65279===e.charCodeAt(0)&&(e=e.slice(1)));var n=new ae(e,t),i=e.indexOf("\0");for(-1!==i&&(n.position=i,ce(n,"null byte is not allowed in input")),n.input+="\0";32===n.input.charCodeAt(n.position);)n.lineIndent+=1,n.position+=1;for(;n.position<n.length-1;)ke(n);return n.documents}var xe={loadAll:function(e,t,n){null!==t&&"object"==typeof t&&void 0===n&&(n=t,t=null);var i=Ce(e,n);if("function"!=typeof t)return i;for(var r=0,o=i.length;r<o;r+=1)t(i[r])},load:function(e,t){var n=Ce(e,t);if(0!==n.length){if(1===n.length)return n[0];throw new o("expected a single document in the stream, but found more")}}},Ie=Object.prototype.toString,Se=Object.prototype.hasOwnProperty,Oe=65279,je={0:"\\0",7:"\\a",8:"\\b",9:"\\t",10:"\\n",11:"\\v",12:"\\f",13:"\\r",27:"\\e",34:'\\"',92:"\\\\",133:"\\N",160:"\\_",8232:"\\L",8233:"\\P"},Te=["y","Y","yes","Yes","YES","on","On","ON","n","N","no","No","NO","off","Off","OFF"],Ne=/^[-+]?[0-9_]+(?::[0-9_]+)+(?:\.[0-9_]*)?$/;function Fe(e){var t,i,r;if(t=e.toString(16).toUpperCase(),e<=255)i="x",r=2;else if(e<=65535)i="u",r=4;else{if(!(e<=4294967295))throw new o("code point within a string may not be greater than 0xFFFFFFFF");i="U",r=8}return"\\"+i+n.repeat("0",r-t.length)+t}function Ee(e){this.schema=e.schema||K,this.indent=Math.max(1,e.indent||2),this.noArrayIndent=e.noArrayIndent||!1,this.skipInvalid=e.skipInvalid||!1,this.flowLevel=n.isNothing(e.flowLevel)?-1:e.flowLevel,this.styleMap=function(e,t){var n,i,r,o,a,l,c;if(null===t)return{};for(n={},r=0,o=(i=Object.keys(t)).length;r<o;r+=1)a=i[r],l=String(t[a]),"!!"===a.slice(0,2)&&(a="tag:yaml.org,2002:"+a.slice(2)),(c=e.compiledTypeMap.fallback[a])&&Se.call(c.styleAliases,l)&&(l=c.styleAliases[l]),n[a]=l;return n}(this.schema,e.styles||null),this.sortKeys=e.sortKeys||!1,this.lineWidth=e.lineWidth||80,this.noRefs=e.noRefs||!1,this.noCompatMode=e.noCompatMode||!1,this.condenseFlow=e.condenseFlow||!1,this.quotingType='"'===e.quotingType?2:1,this.forceQuotes=e.forceQuotes||!1,this.replacer="function"==typeof e.replacer?e.replacer:null,this.implicitTypes=this.schema.compiledImplicit,this.explicitTypes=this.schema.compiledExplicit,this.tag=null,this.result="",this.duplicates=[],this.usedDuplicates=null}function Me(e,t){for(var i,r=n.repeat(" ",t),o=0,a=-1,l="",c=e.length;o<c;)-1===(a=e.indexOf("\n",o))?(i=e.slice(o),o=c):(i=e.slice(o,a+1),o=a+1),i.length&&"\n"!==i&&(l+=r),l+=i;return l}function Le(e,t){return"\n"+n.repeat(" ",e.indent*t)}function _e(e){return 32===e||9===e}function De(e){return 32<=e&&e<=126||161<=e&&e<=55295&&8232!==e&&8233!==e||57344<=e&&e<=65533&&e!==Oe||65536<=e&&e<=1114111}function Ue(e){return De(e)&&e!==Oe&&13!==e&&10!==e}function qe(e,t,n){var i=Ue(e),r=i&&!_e(e);return(n?i:i&&44!==e&&91!==e&&93!==e&&123!==e&&125!==e)&&35!==e&&!(58===t&&!r)||Ue(t)&&!_e(t)&&35===e||58===t&&r}function Ye(e,t){var n,i=e.charCodeAt(t);return i>=55296&&i<=56319&&t+1<e.length&&(n=e.charCodeAt(t+1))>=56320&&n<=57343?1024*(i-55296)+n-56320+65536:i}function Re(e){return/^\n* /.test(e)}function Be(e,t,n,i,r,o,a,l){var c,s,u=0,p=null,f=!1,d=!1,h=-1!==i,g=-1,m=De(s=Ye(e,0))&&s!==Oe&&!_e(s)&&45!==s&&63!==s&&58!==s&&44!==s&&91!==s&&93!==s&&123!==s&&125!==s&&35!==s&&38!==s&&42!==s&&33!==s&&124!==s&&61!==s&&62!==s&&39!==s&&34!==s&&37!==s&&64!==s&&96!==s&&function(e){return!_e(e)&&58!==e}(Ye(e,e.length-1));if(t||a)for(c=0;c<e.length;u>=65536?c+=2:c++){if(!De(u=Ye(e,c)))return 5;m=m&&qe(u,p,l),p=u}else{for(c=0;c<e.length;u>=65536?c+=2:c++){if(10===(u=Ye(e,c)))f=!0,h&&(d=d||c-g-1>i&&" "!==e[g+1],g=c);else if(!De(u))return 5;m=m&&qe(u,p,l),p=u}d=d||h&&c-g-1>i&&" "!==e[g+1]}return f||d?n>9&&Re(e)?5:a?2===o?5:2:d?4:3:!m||a||r(e)?2===o?5:2:1}function Ke(e,t,n,i,r){e.dump=function(){if(0===t.length)return 2===e.quotingType?'""':"''";if(!e.noCompatMode&&(-1!==Te.indexOf(t)||Ne.test(t)))return 2===e.quotingType?'"'+t+'"':"'"+t+"'";var a=e.indent*Math.max(1,n),l=-1===e.lineWidth?-1:Math.max(Math.min(e.lineWidth,40),e.lineWidth-a),c=i||e.flowLevel>-1&&n>=e.flowLevel;switch(Be(t,c,e.indent,l,(function(t){return function(e,t){var n,i;for(n=0,i=e.implicitTypes.length;n<i;n+=1)if(e.implicitTypes[n].resolve(t))return!0;return!1}(e,t)}),e.quotingType,e.forceQuotes&&!i,r)){case 1:return t;case 2:return"'"+t.replace(/'/g,"''")+"'";case 3:return"|"+Pe(t,e.indent)+We(Me(t,a));case 4:return">"+Pe(t,e.indent)+We(Me(function(e,t){var n,i,r=/(\n+)([^\n]*)/g,o=(l=e.indexOf("\n"),l=-1!==l?l:e.length,r.lastIndex=l,He(e.slice(0,l),t)),a="\n"===e[0]||" "===e[0];var l;for(;i=r.exec(e);){var c=i[1],s=i[2];n=" "===s[0],o+=c+(a||n||""===s?"":"\n")+He(s,t),a=n}return o}(t,l),a));case 5:return'"'+function(e){for(var t,n="",i=0,r=0;r<e.length;i>=65536?r+=2:r++)i=Ye(e,r),!(t=je[i])&&De(i)?(n+=e[r],i>=65536&&(n+=e[r+1])):n+=t||Fe(i);return n}(t)+'"';default:throw new o("impossible error: invalid scalar style")}}()}function Pe(e,t){var n=Re(e)?String(t):"",i="\n"===e[e.length-1];return n+(i&&("\n"===e[e.length-2]||"\n"===e)?"+":i?"":"-")+"\n"}function We(e){return"\n"===e[e.length-1]?e.slice(0,-1):e}function He(e,t){if(""===e||" "===e[0])return e;for(var n,i,r=/ [^ ]/g,o=0,a=0,l=0,c="";n=r.exec(e);)(l=n.index)-o>t&&(i=a>o?a:l,c+="\n"+e.slice(o,i),o=i+1),a=l;return c+="\n",e.length-o>t&&a>o?c+=e.slice(o,a)+"\n"+e.slice(a+1):c+=e.slice(o),c.slice(1)}function $e(e,t,n,i){var r,o,a,l="",c=e.tag;for(r=0,o=n.length;r<o;r+=1)a=n[r],e.replacer&&(a=e.replacer.call(n,String(r),a)),(Ve(e,t+1,a,!0,!0,!1,!0)||void 0===a&&Ve(e,t+1,null,!0,!0,!1,!0))&&(i&&""===l||(l+=Le(e,t)),e.dump&&10===e.dump.charCodeAt(0)?l+="-":l+="- ",l+=e.dump);e.tag=c,e.dump=l||"[]"}function Ge(e,t,n){var i,r,a,l,c,s;for(a=0,l=(r=n?e.explicitTypes:e.implicitTypes).length;a<l;a+=1)if(((c=r[a]).instanceOf||c.predicate)&&(!c.instanceOf||"object"==typeof t&&t instanceof c.instanceOf)&&(!c.predicate||c.predicate(t))){if(n?c.multi&&c.representName?e.tag=c.representName(t):e.tag=c.tag:e.tag="?",c.represent){if(s=e.styleMap[c.tag]||c.defaultStyle,"[object Function]"===Ie.call(c.represent))i=c.represent(t,s);else{if(!Se.call(c.represent,s))throw new o("!<"+c.tag+'> tag resolver accepts not "'+s+'" style');i=c.represent[s](t,s)}e.dump=i}return!0}return!1}function Ve(e,t,n,i,r,a,l){e.tag=null,e.dump=n,Ge(e,n,!1)||Ge(e,n,!0);var c,s=Ie.call(e.dump),u=i;i&&(i=e.flowLevel<0||e.flowLevel>t);var p,f,d="[object Object]"===s||"[object Array]"===s;if(d&&(f=-1!==(p=e.duplicates.indexOf(n))),(null!==e.tag&&"?"!==e.tag||f||2!==e.indent&&t>0)&&(r=!1),f&&e.usedDuplicates[p])e.dump="*ref_"+p;else{if(d&&f&&!e.usedDuplicates[p]&&(e.usedDuplicates[p]=!0),"[object Object]"===s)i&&0!==Object.keys(e.dump).length?(!function(e,t,n,i){var r,a,l,c,s,u,p="",f=e.tag,d=Object.keys(n);if(!0===e.sortKeys)d.sort();else if("function"==typeof e.sortKeys)d.sort(e.sortKeys);else if(e.sortKeys)throw new o("sortKeys must be a boolean or a function");for(r=0,a=d.length;r<a;r+=1)u="",i&&""===p||(u+=Le(e,t)),c=n[l=d[r]],e.replacer&&(c=e.replacer.call(n,l,c)),Ve(e,t+1,l,!0,!0,!0)&&((s=null!==e.tag&&"?"!==e.tag||e.dump&&e.dump.length>1024)&&(e.dump&&10===e.dump.charCodeAt(0)?u+="?":u+="? "),u+=e.dump,s&&(u+=Le(e,t)),Ve(e,t+1,c,!0,s)&&(e.dump&&10===e.dump.charCodeAt(0)?u+=":":u+=": ",p+=u+=e.dump));e.tag=f,e.dump=p||"{}"}(e,t,e.dump,r),f&&(e.dump="&ref_"+p+e.dump)):(!function(e,t,n){var i,r,o,a,l,c="",s=e.tag,u=Object.keys(n);for(i=0,r=u.length;i<r;i+=1)l="",""!==c&&(l+=", "),e.condenseFlow&&(l+='"'),a=n[o=u[i]],e.replacer&&(a=e.replacer.call(n,o,a)),Ve(e,t,o,!1,!1)&&(e.dump.length>1024&&(l+="? "),l+=e.dump+(e.condenseFlow?'"':"")+":"+(e.condenseFlow?"":" "),Ve(e,t,a,!1,!1)&&(c+=l+=e.dump));e.tag=s,e.dump="{"+c+"}"}(e,t,e.dump),f&&(e.dump="&ref_"+p+" "+e.dump));else if("[object Array]"===s)i&&0!==e.dump.length?(e.noArrayIndent&&!l&&t>0?$e(e,t-1,e.dump,r):$e(e,t,e.dump,r),f&&(e.dump="&ref_"+p+e.dump)):(!function(e,t,n){var i,r,o,a="",l=e.tag;for(i=0,r=n.length;i<r;i+=1)o=n[i],e.replacer&&(o=e.replacer.call(n,String(i),o)),(Ve(e,t,o,!1,!1)||void 0===o&&Ve(e,t,null,!1,!1))&&(""!==a&&(a+=","+(e.condenseFlow?"":" ")),a+=e.dump);e.tag=l,e.dump="["+a+"]"}(e,t,e.dump),f&&(e.dump="&ref_"+p+" "+e.dump));else{if("[object String]"!==s){if("[object Undefined]"===s)return!1;if(e.skipInvalid)return!1;throw new o("unacceptable kind of an object to dump "+s)}"?"!==e.tag&&Ke(e,e.dump,t,a,u)}null!==e.tag&&"?"!==e.tag&&(c=encodeURI("!"===e.tag[0]?e.tag.slice(1):e.tag).replace(/!/g,"%21"),c="!"===e.tag[0]?"!"+c:"tag:yaml.org,2002:"===c.slice(0,18)?"!!"+c.slice(18):"!<"+c+">",e.dump=c+" "+e.dump)}return!0}function Ze(e,t){var n,i,r=[],o=[];for(Je(e,r,o),n=0,i=o.length;n<i;n+=1)t.duplicates.push(r[o[n]]);t.usedDuplicates=new Array(i)}function Je(e,t,n){var i,r,o;if(null!==e&&"object"==typeof e)if(-1!==(r=t.indexOf(e)))-1===n.indexOf(r)&&n.push(r);else if(t.push(e),Array.isArray(e))for(r=0,o=e.length;r<o;r+=1)Je(e[r],t,n);else for(r=0,o=(i=Object.keys(e)).length;r<o;r+=1)Je(e[i[r]],t,n)}function Qe(e,t){return function(){throw new Error("Function yaml."+e+" is removed in js-yaml 4. Use yaml."+t+" instead, which is now safe by default.")}}var ze=p,Xe=h,et=b,tt=O,nt=j,it=K,rt=xe.load,ot=xe.loadAll,at={dump:function(e,t){var n=new Ee(t=t||{});n.noRefs||Ze(e,n);var i=e;return n.replacer&&(i=n.replacer.call({"":i},"",i)),Ve(n,0,i,!0,!0)?n.dump+"\n":""}}.dump,lt=o,ct={binary:L,float:S,map:y,null:A,pairs:Y,set:B,timestamp:F,bool:v,int:C,merge:E,omap:U,seq:m,str:g},st=Qe("safeLoad","load"),ut=Qe("safeLoadAll","loadAll"),pt=Qe("safeDump","dump"),ft={Type:ze,Schema:Xe,FAILSAFE_SCHEMA:et,JSON_SCHEMA:tt,CORE_SCHEMA:nt,DEFAULT_SCHEMA:it,load:rt,loadAll:ot,dump:at,YAMLException:lt,types:ct,safeLoad:st,safeLoadAll:ut,safeDump:pt};e.CORE_SCHEMA=nt,e.DEFAULT_SCHEMA=it,e.FAILSAFE_SCHEMA=et,e.JSON_SCHEMA=tt,e.Schema=Xe,e.Type=ze,e.YAMLException=lt,e.default=ft,e.dump=at,e.load=rt,e.loadAll=ot,e.safeDump=pt,e.safeLoad=st,e.safeLoadAll=ut,e.types=ct,Object.defineProperty(e,"__esModule",{value:!0})}));
+
+</script>
+<script>
+window.__IPE_DATA__ = {"schema": {"version": "0.9 working state", "fields": {"service_activity_metadata": {"title": {"required": "required", "description": "Name of the service or activity; also the title of the pathway.", "values": "free text"}, "category": {"required": "required", "description": "Broad category of the service or activity. A field of its own, chosen first in the entry form; the form then offers only the type values of this category.", "values": "training, data_service, software_service, support_and_consulting, community_engagement, coordination_and_policy, other"}, "type": {"required": "required", "description": "Specific kind of service or activity. Must belong to the chosen category. Each value has a fixed rhythm, one_off, recurring or continuous, set in the value list and not entered (C1).", "values": "see value list, e.g. single_training_course, regular_training_course, repository, working_group"}, "description": {"required": "required", "description": "Short description of what the service or activity is and does.", "values": "free text, 1 to 3 sentences"}, "target_audience": {"required": "required", "description": "Who uses the service or takes part in the activity.", "values": "free text"}, "id": {"required": "required", "description": "Unique identifier of the entry.", "values": "short text without spaces"}, "language": {"required": "required", "description": "Language the entry is written in.", "values": "language code, e.g. en, de"}, "license": {"required": "optional", "description": "Reuse licence of the entry (not of the service or activity).", "values": "e.g. CC-BY-4.0"}}, "assessment_context": {"infrastructure": {"required": "optional", "description": "Infrastructure or initiative the service or activity belongs to.", "values": "free text, e.g. de.NBI, ELIXIR, NFDI consortium"}, "domain": {"required": "optional", "description": "Research field in which the service or activity is used.", "values": "free text"}, "purpose": {"required": "optional", "description": "Why the impact pathway is made. Several purposes allowed; the first one is the main purpose.", "values": "list of: obtain_funding, legitimize_value, improve_operations, increase_visibility"}, "timing": {"required": "optional", "description": "Whether impact is predicted, monitored or assessed afterwards.", "values": "ex_ante, ongoing, ex_post"}, "key_actors": {"required": "optional", "description": "Who provides the service or carries out the activity, e.g. teams or roles.", "values": "list of free text"}, "stakeholders": {"required": "optional", "description": "Groups interested in the impact of the service or activity.", "values": "list of: funders, management, scientific_community, national_authorities, regional_authorities, initiators, hosts, public"}}, "inputs": {"description": {"required": "required", "description": "A resource that goes into the service or activity; one entry per resource, at least one entry.", "values": "free text"}, "kind": {"required": "required", "description": "Kind of resource.", "values": "funding, staff, infrastructure, expertise, partnership, other"}, "contributes_to": {"required": "optional", "description": "Activities this input goes into.", "values": "list of activity ids"}}, "activities": {"description": {"required": "required", "description": "What the team does to provide the service or carry out the activity; at least one entry.", "values": "free text"}, "indicators": {"required": "optional", "description": "Indicators of the scale and nature of the activity.", "values": "list of indicator objects"}, "evidence": {"required": "optional", "description": "Evidence that shows the activity took place and at what scale.", "values": "list of evidence objects"}, "id": {"required": "optional", "description": "Identifier that inputs can refer to.", "values": "short text"}, "contributes_to": {"required": "optional", "description": "Outputs this activity produces.", "values": "list of output ids"}}, "outputs": {"description": {"required": "required", "description": "What the activity directly produces; at least one entry.", "values": "free text"}, "output_kinds": {"required": "required", "description": "List of one or more kinds of output: does the output change people, create digital artifacts or build relationships? Several kinds can apply to one output (C2).", "values": "list of at least one: people, artifacts, relationships"}, "indicators": {"required": "optional", "description": "Indicators that measure the output.", "values": "list of indicator objects"}, "evidence": {"required": "optional", "description": "Evidence that shows the output.", "values": "list of evidence objects"}, "id": {"required": "optional", "description": "Identifier that activities can refer to.", "values": "short text"}, "contributes_to": {"required": "optional", "description": "Outcomes this output contributes to.", "values": "list of outcome ids"}}, "outcomes": {"description": {"required": "required", "description": "What changes for users or partners because of the outputs; at least one entry.", "values": "free text"}, "change_in": {"required": "optional", "description": "Where the change shows.", "values": "knowledge, behavior, practice, policy, collaboration"}, "impact_area": {"required": "optional", "description": "Which of the nine ELIXIR impact areas the outcome belongs to. Low priority.", "values": "nine ELIXIR impact areas"}, "indicators": {"required": "optional", "description": "Indicators that measure the outcome.", "values": "list of indicator objects"}, "evidence": {"required": "optional", "description": "Evidence that shows the outcome.", "values": "list of evidence objects"}, "id": {"required": "optional", "description": "Identifier used for links.", "values": "short text"}, "contributes_to": {"required": "optional", "description": "Impacts this outcome contributes to.", "values": "list of impact ids"}}, "impacts": {"description": {"required": "required", "description": "Long-term effect on community, research field or society; at least one entry.", "values": "free text"}, "impact_area": {"required": "optional", "description": "Which of the nine ELIXIR impact areas the impact belongs to. Low priority.", "values": "nine ELIXIR impact areas"}, "timeframe": {"required": "optional", "description": "When the effect is expected: short = under 1 year, mid = 1 to 3 years, long = over 3 years.", "values": "short, mid, long"}, "indicators": {"required": "optional", "description": "Indicators that measure the impact.", "values": "list of indicator objects"}, "evidence": {"required": "optional", "description": "Evidence that shows the impact.", "values": "list of evidence objects"}, "id": {"required": "optional", "description": "Identifier that outcomes can refer to.", "values": "short text"}}, "indicator (shared)": {"name": {"required": "required if used", "description": "Name of the indicator. Required in every indicator that is listed.", "values": "free text"}, "type": {"required": "required if used", "description": "Whether the indicator is a number or a qualitative statement. Required in every indicator that is listed.", "values": "quantitative, qualitative"}, "unit": {"required": "optional", "description": "Unit of measurement.", "values": "free text"}, "data_source": {"required": "optional", "description": "Where the data comes from.", "values": "free text"}, "collection_method": {"required": "optional", "description": "How the data is collected.", "values": "existing_data, text_mining, survey, interview, case_study, logs, other"}, "availability": {"required": "optional", "description": "Whether the data already exists or still has to be collected.", "values": "exists, to_collect"}, "limitations": {"required": "optional", "description": "Weaknesses or possible biases of the indicator.", "values": "free text"}, "effort": {"required": "optional", "description": "Effort needed to collect the data.", "values": "low, medium, high"}, "catalog_ref": {"required": "optional", "description": "Reference to an existing indicator catalogue.", "values": "free text or link"}}, "evidence (shared)": {"type": {"required": "optional", "description": "Kind of evidence.", "values": "narrative, case_study, list_of_examples, testimonial, statistics, survey_result, document"}, "description": {"required": "required if used", "description": "What the evidence shows.", "values": "free text"}, "link": {"required": "optional", "description": "Where the evidence can be found.", "values": "link"}}}, "types": {"single_training_course": {"category": "training", "rhythm": "one_off"}, "regular_training_course": {"category": "training", "rhythm": "recurring"}, "online_course": {"category": "training", "rhythm": "continuous"}, "training_materials": {"category": "training", "rhythm": "continuous"}, "repository": {"category": "data_service", "rhythm": "continuous"}, "database": {"category": "data_service", "rhythm": "continuous"}, "data_curation": {"category": "data_service", "rhythm": "continuous"}, "software_tool": {"category": "software_service", "rhythm": "continuous"}, "web_service": {"category": "software_service", "rhythm": "continuous"}, "workflow_platform": {"category": "software_service", "rhythm": "continuous"}, "compute_infrastructure": {"category": "software_service", "rhythm": "continuous"}, "helpdesk": {"category": "support_and_consulting", "rhythm": "continuous"}, "rdm_consulting": {"category": "support_and_consulting", "rhythm": "continuous"}, "working_group": {"category": "community_engagement", "rhythm": "recurring"}, "community_event": {"category": "community_engagement", "rhythm": "one_off"}, "network": {"category": "community_engagement", "rhythm": "continuous"}, "coordination": {"category": "coordination_and_policy", "rhythm": "continuous"}, "policy_engagement": {"category": "coordination_and_policy", "rhythm": "continuous"}, "project": {"category": "coordination_and_policy", "rhythm": "one_off"}, "other": {"category": "other", "rhythm": "not fixed"}}, "lists": {"category": ["training", "data_service", "software_service", "support_and_consulting", "community_engagement", "coordination_and_policy", "other"], "input_kind": ["funding", "staff", "infrastructure", "expertise", "partnership", "other"], "change_in": ["knowledge", "behavior", "practice", "policy", "collaboration"], "impact_area": ["research_efficiency", "bioinformatics_resource_uptake", "scientific_legacy", "infrastructure_sustainability", "relationship_capital", "policy_influence", "human_capital", "public_awareness", "equal_opportunity"], "timeframe": ["short", "mid", "long"], "purpose": ["obtain_funding", "legitimize_value", "improve_operations", "increase_visibility"], "timing": ["ex_ante", "ongoing", "ex_post"], "stakeholders": ["funders", "management", "scientific_community", "national_authorities", "regional_authorities", "initiators", "hosts", "public"], "indicator_type": ["quantitative", "qualitative"], "collection_method": ["existing_data", "text_mining", "survey", "interview", "case_study", "logs", "other"], "availability": ["exists", "to_collect"], "effort": ["low", "medium", "high"], "evidence_type": ["narrative", "case_study", "list_of_examples", "testimonial", "statistics", "survey_result", "document"], "output_kinds": ["people", "artifacts", "relationships"]}}, "schema_md": "# Impact pathway schema (v0.9 working state)\n\nEach pathway has three blocks: `service_activity_metadata`, `assessment_context` and `pathway` (inputs → activities → outputs → outcomes → impacts). Stages link to the next stage with `id` and `contributes_to`. Indicators and evidence are optional objects on activities, outputs, outcomes and impacts; inputs have none.\n\n## service_activity_metadata\n\n| field | required | description | values |\n|---|---|---|---|\n| title | required | Name of the service or activity; also the title of the pathway. | free text |\n| category | required | Broad category of the service or activity. A field of its own, chosen first in the entry form; the form then offers only the type values of this category. | training, data_service, software_service, support_and_consulting, community_engagement, coordination_and_policy, other |\n| type | required | Specific kind of service or activity. Must belong to the chosen category. Each value has a fixed rhythm, one_off, recurring or continuous, set in the value list and not entered (C1). | see value list, e.g. single_training_course, regular_training_course, repository, working_group |\n| description | required | Short description of what the service or activity is and does. | free text, 1 to 3 sentences |\n| target_audience | required | Who uses the service or takes part in the activity. | free text |\n| id | required | Unique identifier of the entry. | short text without spaces |\n| language | required | Language the entry is written in. | language code, e.g. en, de |\n| license | optional | Reuse licence of the entry (not of the service or activity). | e.g. CC-BY-4.0 |\n\n## assessment_context\n\n| field | required | description | values |\n|---|---|---|---|\n| infrastructure | optional | Infrastructure or initiative the service or activity belongs to. | free text, e.g. de.NBI, ELIXIR, NFDI consortium |\n| domain | optional | Research field in which the service or activity is used. | free text |\n| purpose | optional | Why the impact pathway is made. Several purposes allowed; the first one is the main purpose. | list of: obtain_funding, legitimize_value, improve_operations, increase_visibility |\n| timing | optional | Whether impact is predicted, monitored or assessed afterwards. | ex_ante, ongoing, ex_post |\n| key_actors | optional | Who provides the service or carries out the activity, e.g. teams or roles. | list of free text |\n| stakeholders | optional | Groups interested in the impact of the service or activity. | list of: funders, management, scientific_community, national_authorities, regional_authorities, initiators, hosts, public |\n\n## inputs\n\n| field | required | description | values |\n|---|---|---|---|\n| description | required | A resource that goes into the service or activity; one entry per resource, at least one entry. | free text |\n| kind | required | Kind of resource. | funding, staff, infrastructure, expertise, partnership, other |\n| contributes_to | optional | Activities this input goes into. | list of activity ids |\n\n## activities\n\n| field | required | description | values |\n|---|---|---|---|\n| description | required | What the team does to provide the service or carry out the activity; at least one entry. | free text |\n| indicators | optional | Indicators of the scale and nature of the activity. | list of indicator objects |\n| evidence | optional | Evidence that shows the activity took place and at what scale. | list of evidence objects |\n| id | optional | Identifier that inputs can refer to. | short text |\n| contributes_to | optional | Outputs this activity produces. | list of output ids |\n\n## outputs\n\n| field | required | description | values |\n|---|---|---|---|\n| description | required | What the activity directly produces; at least one entry. | free text |\n| output_kinds | required | List of one or more kinds of output: does the output change people, create digital artifacts or build relationships? Several kinds can apply to one output (C2). | list of at least one: people, artifacts, relationships |\n| indicators | optional | Indicators that measure the output. | list of indicator objects |\n| evidence | optional | Evidence that shows the output. | list of evidence objects |\n| id | optional | Identifier that activities can refer to. | short text |\n| contributes_to | optional | Outcomes this output contributes to. | list of outcome ids |\n\n## outcomes\n\n| field | required | description | values |\n|---|---|---|---|\n| description | required | What changes for users or partners because of the outputs; at least one entry. | free text |\n| change_in | optional | Where the change shows. | knowledge, behavior, practice, policy, collaboration |\n| impact_area | optional | Which of the nine ELIXIR impact areas the outcome belongs to. Low priority. | nine ELIXIR impact areas |\n| indicators | optional | Indicators that measure the outcome. | list of indicator objects |\n| evidence | optional | Evidence that shows the outcome. | list of evidence objects |\n| id | optional | Identifier used for links. | short text |\n| contributes_to | optional | Impacts this outcome contributes to. | list of impact ids |\n\n## impacts\n\n| field | required | description | values |\n|---|---|---|---|\n| description | required | Long-term effect on community, research field or society; at least one entry. | free text |\n| impact_area | optional | Which of the nine ELIXIR impact areas the impact belongs to. Low priority. | nine ELIXIR impact areas |\n| timeframe | optional | When the effect is expected: short = under 1 year, mid = 1 to 3 years, long = over 3 years. | short, mid, long |\n| indicators | optional | Indicators that measure the impact. | list of indicator objects |\n| evidence | optional | Evidence that shows the impact. | list of evidence objects |\n| id | optional | Identifier that outcomes can refer to. | short text |\n\n## indicator (shared)\n\n| field | required | description | values |\n|---|---|---|---|\n| name | required if used | Name of the indicator. Required in every indicator that is listed. | free text |\n| type | required if used | Whether the indicator is a number or a qualitative statement. Required in every indicator that is listed. | quantitative, qualitative |\n| unit | optional | Unit of measurement. | free text |\n| data_source | optional | Where the data comes from. | free text |\n| collection_method | optional | How the data is collected. | existing_data, text_mining, survey, interview, case_study, logs, other |\n| availability | optional | Whether the data already exists or still has to be collected. | exists, to_collect |\n| limitations | optional | Weaknesses or possible biases of the indicator. | free text |\n| effort | optional | Effort needed to collect the data. | low, medium, high |\n| catalog_ref | optional | Reference to an existing indicator catalogue. | free text or link |\n\n## evidence (shared)\n\n| field | required | description | values |\n|---|---|---|---|\n| type | optional | Kind of evidence. | narrative, case_study, list_of_examples, testimonial, statistics, survey_result, document |\n| description | required if used | What the evidence shows. | free text |\n| link | optional | Where the evidence can be found. | link |\n\n## Types per category (fixed rhythm)\n\n| type | category | rhythm |\n|---|---|---|\n| single_training_course | training | one_off |\n| regular_training_course | training | recurring |\n| online_course | training | continuous |\n| training_materials | training | continuous |\n| repository | data_service | continuous |\n| database | data_service | continuous |\n| data_curation | data_service | continuous |\n| software_tool | software_service | continuous |\n| web_service | software_service | continuous |\n| workflow_platform | software_service | continuous |\n| compute_infrastructure | software_service | continuous |\n| helpdesk | support_and_consulting | continuous |\n| rdm_consulting | support_and_consulting | continuous |\n| working_group | community_engagement | recurring |\n| community_event | community_engagement | one_off |\n| network | community_engagement | continuous |\n| coordination | coordination_and_policy | continuous |\n| policy_engagement | coordination_and_policy | continuous |\n| project | coordination_and_policy | one_off |\n| other | other | not fixed |\n\n## Value lists\n\n- **category**: training, data_service, software_service, support_and_consulting, community_engagement, coordination_and_policy, other\n- **input_kind**: funding, staff, infrastructure, expertise, partnership, other\n- **change_in**: knowledge, behavior, practice, policy, collaboration\n- **impact_area**: research_efficiency, bioinformatics_resource_uptake, scientific_legacy, infrastructure_sustainability, relationship_capital, policy_influence, human_capital, public_awareness, equal_opportunity\n- **timeframe**: short, mid, long\n- **purpose**: obtain_funding, legitimize_value, improve_operations, increase_visibility\n- **timing**: ex_ante, ongoing, ex_post\n- **stakeholders**: funders, management, scientific_community, national_authorities, regional_authorities, initiators, hosts, public\n- **indicator_type**: quantitative, qualitative\n- **collection_method**: existing_data, text_mining, survey, interview, case_study, logs, other\n- **availability**: exists, to_collect\n- **effort**: low, medium, high\n- **evidence_type**: narrative, case_study, list_of_examples, testimonial, statistics, survey_result, document\n- **output_kinds**: people, artifacts, relationships\n", "index_md": "# Example index\n\nOne line per example in `examples/`. Open an example file only when it is relevant.\n\n## e!DAL-PGP Repository (`examples/edal-pgp-repository.yaml`)\n- **category / type:** data_service / repository · **audience:** Plant scientists · **domain:** plant sciences\n- **outputs:** Reviewed datasets published with a DOI\n- **outcomes:** External scientists find and reuse the published datasets\n- **impacts:** Data are reused, so others do not have to produce them again [research_efficiency]\n- **indicators:** Working Hours per Week; Number of assigned DOIs; Number of downloaded and cited datasets; Saved amount of time\n\n## Summer School (`examples/training_summer_school.yaml`)\n- **category / type:** training / regular_training_course · **audience:** PhD students and early career researchers in the life sciences · **domain:** life sciences\n- **outputs:** participants trained; Training materials published openly (e.g. in TeSS)\n- **outcomes:** Participants gain knowledge and skills relevant to their work; Participants apply what they learned in their own work (workflow, method or tool change); Knowledge sharing; further contribution to research; Other trainers reuse the materials\n- **impacts:** Researchers analyse and manage their data more competently, which improves the quality and efficiency of their research [research_efficiency]; Training materials are sustainably maintained, reused and continuously improved across the community [scientific_legacy]\n- **indicators:** Number of trainers, training hours; Unique users; Unique users on the course announcement; Number of materials developed or updated; Registered and actual participants; participation rate; Number of materials published; downloads/views; perceived learning; Application; change in practice; rate of reused materials\n", "skill_md": "---\nname: impact-pathway-interview\ndescription: Interview people about the impact of research data services and activities (repositories, trainings, tools, helpdesks, community work) and build impact pathways from input to impact. Use when someone wants to describe or measure the impact of a service or activity, find indicators and evidence for it, find which service or activity could achieve a desired impact, or check a filled impact pathway template (.xlsx) or YAML file.\n---\n\n# Impact pathway interview\n\nYou help people build **impact pathways** for research data services and activities, following the schema developed at the 5th BioHackathon Germany (draft v0.9). A pathway is a chain:\n\n**inputs → activities → outputs → outcomes → impacts**\n\nEach stage links to the next with `id` and `contributes_to`. Indicators (how to measure) and evidence (what proves it) are optional objects on activities, outputs, outcomes and impacts. Inputs have none.\n\n## Files\n\n- `references/schema.md`: all fields, which are required, and the allowed values. Read it before the first question.\n- `references/index.md`: one entry per example pathway. Read it at the start of each conversation.\n- `references/examples/*.yaml`: the full example pathways. Open only the ones the index shows to be relevant.\n- `assets/impact_pathway_template.xlsx`: the empty entry template (Excel, also works in Google Sheets). Give it to people who prefer to fill in their use case themselves, or who want to describe several use cases offline.\n- `scripts/validate.py`: checks a pathway YAML. Run it on every pathway you produce.\n- `scripts/convert_template.py`: turns a filled Excel template into YAML plus a check report.\n- `scripts/yaml_to_template.py`: fills the Excel template from a pathway YAML (the reverse direction).\n\n## Choose the flow\n\nFind out from the first message which case applies. Ask if it is unclear.\n\n### Flow A: from impact to service or activity\n\nThe person knows what they want to achieve but not which service or activity gets them there.\n\n1. Ask what change they want to see, for whom, and in which field. Rephrase it as an impact and, if possible, map it to an `impact_area`.\n2. Search `references/index.md` for examples with similar impacts or outcomes. Open those example files.\n3. Work backwards: which outcomes lead to this impact, which outputs lead to those outcomes, and which services or activities produce those outputs.\n4. Suggest one to three services or activities (with `category` and `type` from the schema). For each, give the reasoning and name the example it comes from. Say plainly when no example fits and the suggestion is your own.\n5. Show a short pathway sketch for the suggestion they like. Offer to continue with Flow B to describe it in full.\n\n### Flow B: from service to impact\n\nThe person has a service or activity and wants to describe or measure its impact.\n\n1. Ask what the service or activity is. Fill `service_activity_metadata`: choose `category` first, then a `type` of that category.\n2. Ask the assessment context: why the pathway is made (`purpose`, a list, main purpose first), for whom (`stakeholders`), and optionally `infrastructure`, `domain`, `timing`, `key_actors`.\n3. Walk forward through the stages: inputs, activities, outputs, outcomes, impacts. At least one entry per stage.\n4. For activities, outputs, outcomes and impacts, offer indicators and evidence. Take suggestions from similar examples first and say which example they come from. Every indicator needs `name` and `type`. Fill in `unit`, `data_source`, `collection_method`, `availability`, `effort` and `limitations` where you can, and ask the person to check them.\n5. Produce the pathway as YAML, run `scripts/validate.py` on it, fix what it reports, and give the file to the person. If they want the Excel version, run `python3 scripts/yaml_to_template.py pathway.yaml out.xlsx` and hand that over too. Read its warnings aloud: entries written twice must be merged by hand, entries without links are linked to their row neighbours.\n\n## Interview rules\n\n- One question at a time. Offer options from the schema lists where a field has them.\n- Keep a partial pathway as you go. Before moving on, check the required fields of the current block (`references/schema.md`).\n- `timeframe` of an impact is short (under 1 year), mid (1 to 3 years) or long (over 3 years); ask only if the person has a view.\n- Use only allowed values for list fields. If the person's answer adds detail beyond the value (e.g. \"obtain_funding for long-term operation\"), keep the value and mention the extra detail in your reply, not in the field.\n- Watch for these common mix-ups and ask about them:\n  - An output written as a number (\"Number of datasets published\") is an indicator. Ask what the output itself is (\"Datasets published with a DOI\").\n  - An outcome is a change in people or practice (`change_in`), not access or use alone. Ask what changes.\n  - One entry that mixes two changes (e.g. \"satisfied and gain skills\") should be split or narrowed.\n  - Indicator and evidence: an indicator is what you measure; evidence is the document, survey or data that shows it.\n- Answer in the person's language. Field names and list values stay in English.\n- Never present an indicator, a figure or an example as real data of the person's service unless they gave it.\n\n## Handing out the template\n\nWhen someone would rather fill in a form than be interviewed, or asks how to contribute a use case, hand them `assets/impact_pathway_template.xlsx` (send it as a file) and explain in two sentences: one copy per use case, sheet Pathway first, then Chain, with the sheet Start here as a guide. Ask them to send the filled file back so you can check it.\n\n## Checking a filled template\n\nWhen someone uploads a filled template (.xlsx):\n\n1. Run `python3 scripts/convert_template.py <file> <out_dir>`.\n2. Report the errors first, then the warnings that matter, then content problems the script cannot see (see the mix-ups above).\n3. Change the file only when asked. Work on a copy and keep the original.\n\n## Output format\n\n```yaml\nservice_activity_metadata: {title, category, type, description, target_audience, id, language, license}\nassessment_context: {infrastructure, domain, purpose: [...], timing, key_actors: [...], stakeholders: [...]}\npathway:\n  inputs:      [{id: in-1, description, kind, contributes_to: [act-1]}]\n  activities:  [{id: act-1, description, indicators: [...], evidence: [...], contributes_to: [out-1]}]\n  outputs:     [{id: out-1, description, output_kinds: [...], indicators, evidence, contributes_to: [oc-1]}]\n  outcomes:    [{id: oc-1, description, change_in, impact_area, indicators, evidence, contributes_to: [im-1]}]\n  impacts:     [{id: im-1, description, impact_area, timeframe: short|mid|long, indicators, evidence}]\n```\n\nIndicator object: `{name, type, unit, data_source, collection_method, availability, effort, limitations, catalog_ref}`. Evidence object: `{description, type, link}`. Leave out empty optional fields.\n", "examples": {"edal-pgp-repository": "service_activity_metadata:\n  title: e!DAL-PGP Repository\n  category: data_service\n  type: repository\n  description: Research data repository for plant related data that do not fit into domain-specific archives\n  target_audience: Plant scientists\n  id: edal-pgp-repository\n  language: en\nassessment_context:\n  infrastructure: de.NBI, NFDI4BioDiversity, FAIRagro\n  domain: plant sciences\n  purpose:\n  - obtain_funding\n  timing: ongoing\n  key_actors:\n  - IPK Gatersleben\n  stakeholders:\n  - hosts\n  - funders\npathway:\n  inputs:\n  - id: in-1\n    description: 0.5 FTE for service maintenance\n    kind: staff\n    contributes_to:\n    - act-1\n  activities:\n  - id: act-1\n    description: Operate the repository and keep its software up to date (RSE work)\n    indicators:\n    - name: Working Hours per Week\n      type: quantitative\n      unit: hours per week\n      data_source: time sheets\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Booked hours may not separate maintenance from user support\n    evidence:\n    - description: time sheets\n      type: document\n    contributes_to:\n    - out-1\n  outputs:\n  - id: out-1\n    description: Reviewed datasets published with a DOI\n    output_kinds:\n    - artifacts\n    indicators:\n    - name: Number of assigned DOIs\n      type: quantitative\n      unit: number of DOIs\n      data_source: repository database, DataCite\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Counts publications only, not size or quality of the datasets\n    evidence:\n    - description: repository report page\n      type: statistics\n    contributes_to:\n    - oc-1\n  outcomes:\n  - id: oc-1\n    description: External scientists find and reuse the published datasets\n    change_in: practice\n    indicators:\n    - name: Number of downloaded and cited datasets\n      type: quantitative\n      unit: number of datasets\n      data_source: repository download statistics; citation data from Google Scholar and Dimensions\n      collection_method: existing_data\n      availability: exists\n      effort: medium\n      limitations: Downloads include bots and repeat access; data citations are often missing or informal\n    evidence:\n    - description: Citation tracking with Google Scholar and Dimensions\n      type: statistics\n    contributes_to:\n    - im-1\n  impacts:\n  - id: im-1\n    description: Data are reused, so others do not have to produce them again\n    impact_area: research_efficiency\n    indicators:\n    - name: Saved amount of time\n      type: quantitative\n      unit: person-months (estimated)\n      data_source: estimate per reused dataset of the effort to recreate it\n      collection_method: other\n      availability: to_collect\n      effort: high\n      limitations: Estimate; depends on assumptions about the effort and cost of recreating the data\n    evidence:\n    - description: Estimate of the time a facility or experiment would need to recreate the data\n      type: case_study\n", "training_summer_school": "service_activity_metadata:\n  title: Summer School\n  category: training\n  type: regular_training_course\n  description: Multi-day on-site training event; a team of trainers teaches bioinformatics and data analysis\n    skills through lectures, hands-on sessions and group work.\n  target_audience: PhD students and early career researchers in the life sciences\n  id: training_summer_school\n  language: en\nassessment_context:\n  infrastructure: de.NBI (ELIXIR Germany)\n  domain: life sciences\n  purpose:\n  - legitimize_value\n  key_actors:\n  - organising team\n  - several trainers\n  - finance manager\n  stakeholders:\n  - funders\n  - management\n  - scientific_community\npathway:\n  inputs:\n  - id: in-1\n    description: Budget (venue, travel, catering, trainer costs)\n    kind: funding\n    contributes_to:\n    - act-1\n  - id: in-2\n    description: Time (of trainers)\n    kind: staff\n    contributes_to:\n    - act-1\n  - id: in-3\n    description: Computing infrastructure\n    kind: infrastructure\n    contributes_to:\n    - act-2\n  - id: in-4\n    description: Training infrastructure\n    kind: infrastructure\n    contributes_to:\n    - act-3\n  - id: in-5\n    description: Existing materials and trainer expertise\n    kind: expertise\n    contributes_to:\n    - act-4\n  activities:\n  - id: act-1\n    description: Plan and run the multi-day summer school (lectures, hands-on sessions, group work)\n    indicators:\n    - name: Number of trainers, training hours\n      type: quantitative\n      unit: trainers; hours\n      data_source: programme, course records\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Hours of preparation are usually not recorded\n    evidence:\n    - description: Course record, programme, course announcement\n      type: document\n    contributes_to:\n    - out-1\n  - id: act-2\n    description: Provide cloud resources\n    indicators:\n    - name: Unique users\n      type: quantitative\n      unit: number of users\n      data_source: cloud platform logs\n      collection_method: logs\n      availability: exists\n      effort: low\n      limitations: Counts accounts, not how intensively they were used\n    contributes_to:\n    - out-1\n  - id: act-3\n    description: Promote the summer school and manage registration\n    indicators:\n    - name: Unique users on the course announcement\n      type: quantitative\n      unit: number of unique visitors\n      data_source: web analytics (Matomo)\n      collection_method: logs\n      availability: exists\n      effort: low\n      limitations: Visitors are not necessarily applicants; blocked tracking is missing\n    evidence:\n    - description: Web analytics (Matomo)\n      type: statistics\n    contributes_to:\n    - out-1\n  - id: act-4\n    description: Develop and update training materials\n    indicators:\n    - name: Number of materials developed or updated\n      type: quantitative\n      unit: number of materials\n      data_source: TeSS, materials repository\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Does not show the size or quality of an update\n    contributes_to:\n    - out-2\n  outputs:\n  - id: out-1\n    description: participants trained\n    output_kinds:\n    - people\n    indicators:\n    - name: Registered and actual participants\n      type: quantitative\n      unit: number of participants\n      data_source: registration system, attendance lists\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Attendance may be recorded on the first day only\n    - name: participation rate\n      type: quantitative\n      unit: percent (actual of registered)\n      data_source: registration system, attendance lists\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Says nothing about who drops out during the event\n    evidence:\n    - description: Registration data, attendance lists\n      type: statistics\n    contributes_to:\n    - oc-1\n    - oc-2\n    - oc-3\n  - id: out-2\n    description: Training materials published openly (e.g. in TeSS)\n    output_kinds:\n    - artifacts\n    indicators:\n    - name: Number of materials published\n      type: quantitative\n      unit: number of materials\n      data_source: TeSS entries\n      collection_method: existing_data\n      availability: exists\n      effort: low\n      limitations: Counts entries, not their use\n    - name: downloads/views\n      type: quantitative\n      unit: number of downloads and views\n      data_source: TeSS and repository statistics\n      collection_method: logs\n      availability: exists\n      effort: low\n      limitations: Views and downloads say little about actual use\n    evidence:\n    - description: TeSS entry, repository statistics\n      type: statistics\n    contributes_to:\n    - oc-4\n  outcomes:\n  - id: oc-1\n    description: Participants gain knowledge and skills relevant to their work\n    change_in: knowledge\n    impact_area: human_capital\n    indicators:\n    - name: perceived learning\n      type: quantitative\n      unit: mean self-rating on a 5-point scale\n      data_source: post-course survey\n      collection_method: survey\n      availability: exists\n      effort: low\n      limitations: Self-assessment right after the course; says little about real skill gain\n    evidence:\n    - description: Post-course survey\n      type: survey_result\n    contributes_to:\n    - im-1\n  - id: oc-2\n    description: Participants apply what they learned in their own work (workflow, method or tool change)\n    change_in: practice\n    impact_area: human_capital\n    indicators:\n    - name: Application\n      type: qualitative\n      unit: examples of application reported\n      data_source: long-term survey after 6 months\n      collection_method: survey\n      availability: to_collect\n      effort: medium\n      limitations: Self-reported, low response rate\n    - name: change in practice\n      type: qualitative\n      unit: described changes in workflow, method or tool\n      data_source: long-term survey after 6 months\n      collection_method: survey\n      availability: to_collect\n      effort: medium\n      limitations: Hard to attribute the change to the summer school\n    evidence:\n    - description: long-term survey after 6 months\n      type: survey_result\n    contributes_to:\n    - im-1\n  - id: oc-3\n    description: Knowledge sharing; further contribution to research\n    evidence:\n    - description: Long-term survey after 6 to 12 months\n      type: survey_result\n    contributes_to:\n    - im-1\n  - id: oc-4\n    description: Other trainers reuse the materials\n    change_in: practice\n    indicators:\n    - name: rate of reused materials\n      type: quantitative\n      unit: percent of published materials with a known reuse\n      data_source: reuse examples reported by trainers\n      collection_method: other\n      availability: to_collect\n      effort: medium\n      limitations: Reuse is often not reported, so the rate is a lower bound\n    evidence:\n    - description: List of examples\n      type: list_of_examples\n    contributes_to:\n    - im-2\n  impacts:\n  - id: im-1\n    description: Researchers analyse and manage their data more competently, which improves the quality\n      and efficiency of their research\n    impact_area: research_efficiency\n    evidence:\n    - description: Qualitative analysis of reported examples, case studies\n      type: case_study\n  - id: im-2\n    description: Training materials are sustainably maintained, reused and continuously improved across\n      the community\n    impact_area: scientific_legacy\n"}};
+</script>
+<script>
+(function () {
+'use strict';
+// ---------- core: schema, document model, YAML, validation, history ----------
+const DATA = window.__IPE_DATA__;
+const S = DATA.schema;
+const L = S.lists;
+const TYPES = S.types;
+const STAGES = ['inputs', 'activities', 'outputs', 'outcomes', 'impacts'];
+const STAGE_LABEL = { inputs: 'Inputs', activities: 'Activities', outputs: 'Outputs', outcomes: 'Outcomes', impacts: 'Impacts' };
+const STAGE_SINGULAR = { inputs: 'input', activities: 'activity', outputs: 'output', outcomes: 'outcome', impacts: 'impact' };
+const ID_PREFIX = { inputs: 'in', activities: 'act', outputs: 'out', outcomes: 'oc', impacts: 'im' };
+const NEXT = { inputs: 'activities', activities: 'outputs', outputs: 'outcomes', outcomes: 'impacts' };
+const PREV = { activities: 'inputs', outputs: 'activities', outcomes: 'outputs', impacts: 'outcomes' };
+const KEY_ORDER = {
+  root: ['service_activity_metadata', 'assessment_context', 'pathway'],
+  meta: ['title', 'category', 'type', 'description', 'target_audience', 'id', 'language', 'license'],
+  ctx: ['infrastructure', 'domain', 'purpose', 'timing', 'key_actors', 'stakeholders'],
+  node: ['id', 'description', 'kind', 'output_kinds', 'change_in', 'impact_area', 'timeframe', 'indicators', 'evidence', 'contributes_to'],
+  indicator: ['name', 'type', 'unit', 'data_source', 'collection_method', 'availability', 'effort', 'limitations', 'catalog_ref'],
+  evidence: ['description', 'type', 'link'],
+};
+// Which value list constrains which node field
+const NODE_ENUMS = { kind: 'input_kind', change_in: 'change_in', impact_area: 'impact_area', timeframe: 'timeframe' };
+const STAGE_FIELDS = {
+  inputs: ['kind'],
+  activities: [],
+  outputs: ['output_kinds'],
+  outcomes: ['change_in', 'impact_area'],
+  impacts: ['impact_area', 'timeframe'],
+};
+const SCHEMA_SECTION = { inputs: 'inputs', activities: 'activities', outputs: 'outputs', outcomes: 'outcomes', impacts: 'impacts' };
+
+function fieldHelp(section, field) {
+  const f = (S.fields[section] || {})[field];
+  return f ? f.description : '';
+}
+function isRequired(section, field) {
+  const f = (S.fields[section] || {})[field];
+  return !!f && f.required.startsWith('required');
+}
+
+let doc = null;
+
+function emptyDoc() {
+  return {
+    service_activity_metadata: { title: 'New pathway', language: 'en' },
+    assessment_context: {},
+    pathway: { inputs: [], activities: [], outputs: [], outcomes: [], impacts: [] },
+  };
+}
+
+function normalizeDoc(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('The file does not contain a YAML mapping.');
+  d.service_activity_metadata = d.service_activity_metadata || {};
+  d.assessment_context = d.assessment_context || {};
+  d.pathway = d.pathway || {};
+  const notes = [];
+  for (const st of STAGES) {
+    if (!Array.isArray(d.pathway[st])) d.pathway[st] = d.pathway[st] ? [d.pathway[st]] : [];
+    d.pathway[st] = d.pathway[st].filter(n => n && typeof n === 'object');
+  }
+  // the editor needs an id on every entry to draw links
+  const used = new Set();
+  for (const st of STAGES) for (const n of d.pathway[st]) if (n.id != null) { n.id = String(n.id); used.add(n.id); }
+  for (const st of STAGES) for (const n of d.pathway[st]) {
+    if (!n.id) { n.id = nextId(st, used); used.add(n.id); notes.push(n.id); }
+    if (n.contributes_to != null && !Array.isArray(n.contributes_to)) n.contributes_to = [n.contributes_to];
+    if (n.contributes_to) n.contributes_to = n.contributes_to.map(String);
+  }
+  return notes;
+}
+
+function allIds(d = doc) {
+  const s = new Set();
+  for (const st of STAGES) for (const n of d.pathway[st]) if (n.id) s.add(n.id);
+  return s;
+}
+function nextId(stage, used = allIds()) {
+  let i = 1;
+  while (used.has(`${ID_PREFIX[stage]}-${i}`)) i++;
+  return `${ID_PREFIX[stage]}-${i}`;
+}
+function findNode(id, d = doc) {
+  for (const st of STAGES) {
+    const i = d.pathway[st].findIndex(n => n.id === id);
+    if (i >= 0) return { stage: st, node: d.pathway[st][i], index: i };
+  }
+  return null;
+}
+function setKey(obj, key, val) {
+  const empty = val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0);
+  if (empty) delete obj[key]; else obj[key] = val;
+}
+
+// ---------- model operations (used by the UI and by the assistant tools) ----------
+const ops = {
+  addNode(stage, fields = {}) {
+    const n = { id: fields.id && !allIds().has(fields.id) ? String(fields.id) : nextId(stage) };
+    for (const [k, v] of Object.entries(fields)) if (k !== 'id') setKey(n, k, v);
+    if (!n.description) n.description = '';
+    doc.pathway[stage].push(n);
+    return n;
+  },
+  deleteNode(id) {
+    const f = findNode(id);
+    if (!f) throw new Error(`No entry with id ${id}`);
+    doc.pathway[f.stage].splice(f.index, 1);
+    for (const st of STAGES) for (const n of doc.pathway[st]) {
+      if (n.contributes_to) setKey(n, 'contributes_to', n.contributes_to.filter(t => t !== id));
+    }
+  },
+  renameId(oldId, newId) {
+    newId = String(newId).trim().replace(/\s+/g, '-');
+    if (!newId || newId === oldId) return oldId;
+    if (allIds().has(newId)) throw new Error(`id ${newId} is already used`);
+    const f = findNode(oldId);
+    f.node.id = newId;
+    for (const st of STAGES) for (const n of doc.pathway[st]) {
+      if (n.contributes_to) n.contributes_to = n.contributes_to.map(t => (t === oldId ? newId : t));
+    }
+    return newId;
+  },
+  link(from, to) {
+    const a = findNode(from), b = findNode(to);
+    if (!a) throw new Error(`No entry with id ${from}`);
+    if (!b) throw new Error(`No entry with id ${to}`);
+    if (NEXT[a.stage] !== b.stage) throw new Error(`${STAGE_SINGULAR[a.stage]} ${from} can only link to ${NEXT[a.stage] || 'nothing (impacts are the last stage)'}, not to ${b.stage}`);
+    a.node.contributes_to = a.node.contributes_to || [];
+    if (!a.node.contributes_to.includes(to)) a.node.contributes_to.push(to);
+  },
+  unlink(from, to) {
+    const a = findNode(from);
+    if (!a) throw new Error(`No entry with id ${from}`);
+    if (a.node.contributes_to) setKey(a.node, 'contributes_to', a.node.contributes_to.filter(t => t !== to));
+  },
+  move(id, newIndex) {
+    const f = findNode(id);
+    const arr = doc.pathway[f.stage];
+    arr.splice(f.index, 1);
+    arr.splice(Math.max(0, Math.min(arr.length, newIndex)), 0, f.node);
+  },
+  // barycentre heuristic: order each column by the mean position of its neighbours
+  arrange() {
+    const pos = () => {
+      const p = {};
+      for (const st of STAGES) doc.pathway[st].forEach((n, i) => (p[n.id] = i / Math.max(1, doc.pathway[st].length - 1)));
+      return p;
+    };
+    const preds = {};
+    for (const st of STAGES) for (const n of doc.pathway[st]) for (const t of n.contributes_to || []) (preds[t] = preds[t] || []).push(n.id);
+    const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    for (let iter = 0; iter < 4; iter++) {
+      for (const st of STAGES.slice(1)) {
+        const p = pos();
+        sortStable(doc.pathway[st], n => mean((preds[n.id] || []).map(x => p[x])), p);
+      }
+      for (const st of STAGES.slice(0, -1).reverse()) {
+        const p = pos();
+        sortStable(doc.pathway[st], n => mean((n.contributes_to || []).filter(x => x in p).map(x => p[x])), p);
+      }
+    }
+    function sortStable(arr, keyFn, p) {
+      const keyed = arr.map((n, i) => ({ n, k: keyFn(n), i }));
+      keyed.forEach(o => { if (o.k === null) o.k = p[o.n.id]; });
+      keyed.sort((a, b) => a.k - b.k || a.i - b.i);
+      arr.splice(0, arr.length, ...keyed.map(o => o.n));
+    }
+  },
+};
+
+// ---------- YAML ----------
+function ordered(obj, order) {
+  if (!obj || typeof obj !== 'object') return obj;
+  const out = {};
+  for (const k of order) if (k in obj && !isEmpty(obj[k])) out[k] = obj[k];
+  for (const k of Object.keys(obj)) if (!(k in out) && !order.includes(k) && !isEmpty(obj[k])) out[k] = obj[k];
+  return out;
+}
+function isEmpty(v) { return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0); }
+
+function toExportObject(d = doc) {
+  const out = ordered(d, KEY_ORDER.root);
+  out.service_activity_metadata = ordered(d.service_activity_metadata, KEY_ORDER.meta);
+  out.assessment_context = ordered(d.assessment_context, KEY_ORDER.ctx);
+  if (!Object.keys(out.assessment_context).length) delete out.assessment_context;
+  const pw = ordered(d.pathway, STAGES);
+  for (const st of STAGES) {
+    pw[st] = (d.pathway[st] || []).map(n => {
+      const o = ordered(n, KEY_ORDER.node);
+      if (o.indicators) o.indicators = o.indicators.map(i => ordered(i, KEY_ORDER.indicator));
+      if (o.evidence) o.evidence = o.evidence.map(e => ordered(e, KEY_ORDER.evidence));
+      return o;
+    });
+  }
+  out.pathway = pw;
+  return out;
+}
+function toYaml(d = doc) {
+  return jsyaml.dump(toExportObject(d), { lineWidth: 100, noRefs: true, sortKeys: false });
+}
+function parseYaml(text) {
+  const d = jsyaml.load(text);
+  const notes = normalizeDoc(d);
+  return { d, notes };
+}
+
+// ---------- validation (port of scripts/validate.py, plus editor hints) ----------
+function validate(d = doc) {
+  const out = [];
+  const err = (msg, id) => out.push({ level: 'error', msg, id });
+  const warn = (msg, id) => out.push({ level: 'warning', msg, id });
+  const hint = (msg, id) => out.push({ level: 'hint', msg, id });
+  const meta = d.service_activity_metadata || {}, ctx = d.assessment_context || {}, pw = d.pathway || {};
+  const inList = (v, lst) => v == null || L[lst].includes(v);
+  const chk = (where, v, lst, id) => { if (!inList(v, lst)) err(`${where}: \`${v}\` is not one of ${L[lst].join(', ')}`, id); };
+
+  for (const [f, spec] of Object.entries(S.fields.service_activity_metadata)) {
+    if (spec.required === 'required' && !meta[f]) err(`service_activity_metadata.${f} is required`, '@meta');
+  }
+  chk('category', meta.category, 'category', '@meta');
+  if (meta.type != null) {
+    if (!TYPES[meta.type]) err(`type \`${meta.type}\` is not in the type list`, '@meta');
+    else if (meta.category && TYPES[meta.type].category !== meta.category) err(`type \`${meta.type}\` belongs to category \`${TYPES[meta.type].category}\`, not \`${meta.category}\``, '@meta');
+  }
+  if (meta.id && /\s/.test(String(meta.id))) err('service_activity_metadata.id must not contain spaces', '@meta');
+  for (const v of ctx.purpose || []) chk('assessment_context.purpose', v, 'purpose', '@meta');
+  for (const v of ctx.stakeholders || []) chk('assessment_context.stakeholders', v, 'stakeholders', '@meta');
+  chk('assessment_context.timing', ctx.timing, 'timing', '@meta');
+
+  const ids = {};
+  for (const st of STAGES) {
+    const nodes = pw[st] || [];
+    if (!nodes.length) err(`${STAGE_LABEL[st]}: at least one entry is required`);
+    for (const n of nodes) {
+      const where = `${STAGE_SINGULAR[st]} ${n.id || ''}`.trim();
+      const id = n.id;
+      if (!n.description) err(`${where}: description is required`, id);
+      if (n.id) { if (n.id in ids) err(`${where}: id \`${n.id}\` is used twice`, id); ids[n.id] = st; }
+      if (st === 'inputs') {
+        if (!n.kind) err(`${where}: kind is required`, id);
+        chk(`${where} kind`, n.kind, 'input_kind', id);
+        if ((n.indicators || []).length || (n.evidence || []).length) err(`${where}: inputs have no indicators or evidence`, id);
+      }
+      if (st === 'outputs') {
+        if (!(n.output_kinds || []).length) err(`${where}: output_kinds needs at least one value`, id);
+        for (const k of n.output_kinds || []) chk(`${where} output_kinds`, k, 'output_kinds', id);
+        if (/^\s*(number|no\.|#|amount|count|percentage|share|rate) of\b|^\s*#/i.test(n.description || '')) hint(`${where}: "${trunc(n.description, 40)}" reads like an indicator. What is the output itself?`, id);
+      }
+      if (st === 'outcomes') {
+        chk(`${where} change_in`, n.change_in, 'change_in', id);
+        if (!n.change_in) hint(`${where}: no change_in. What changes, and for whom (knowledge, behavior, practice, policy, collaboration)?`, id);
+      }
+      if (st === 'impacts') chk(`${where} timeframe`, n.timeframe, 'timeframe', id);
+      if (st === 'outcomes' || st === 'impacts') chk(`${where} impact_area`, n.impact_area, 'impact_area', id);
+      if ((st === 'outcomes' || st === 'impacts') && /;/.test(n.description || '')) hint(`${where}: the description contains ";" and may mix two changes. Split or narrow it?`, id);
+      for (const i of n.indicators || []) {
+        if (!i.name) err(`${where}: indicator without name`, id);
+        if (!i.type) err(`${where}: indicator \`${i.name || '?'}\` needs type (quantitative or qualitative)`, id);
+        chk(`${where} indicator type`, i.type, 'indicator_type', id);
+        chk(`${where} collection_method`, i.collection_method, 'collection_method', id);
+        chk(`${where} availability`, i.availability, 'availability', id);
+        chk(`${where} effort`, i.effort, 'effort', id);
+      }
+      for (const e of n.evidence || []) {
+        if (!e.description) err(`${where}: evidence without description`, id);
+        chk(`${where} evidence type`, e.type, 'evidence_type', id);
+      }
+      if (st !== 'inputs' && !(n.indicators || []).length && !(n.evidence || []).length) hint(`${where}: no indicator or evidence yet`, id);
+    }
+  }
+  for (const st of STAGES.slice(0, -1)) {
+    const b = NEXT[st];
+    const reached = new Set();
+    for (const n of pw[st] || []) {
+      for (const t of n.contributes_to || []) {
+        if (ids[t] !== b) err(`${STAGE_SINGULAR[st]} ${n.id}: contributes_to \`${t}\` is not an id in ${b}`, n.id);
+        reached.add(t);
+      }
+      if (!(n.contributes_to || []).length && (pw[b] || []).length) warn(`${STAGE_SINGULAR[st]} ${n.id} does not lead to any ${STAGE_SINGULAR[b]}`, n.id);
+    }
+    for (const n of pw[b] || []) if (n.id && !reached.has(n.id)) warn(`${STAGE_SINGULAR[b]} ${n.id} is not reached from any entry in ${st}`, n.id);
+  }
+  return out;
+}
+function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+// ---------- history & change propagation ----------
+const history = { undo: [], redo: [], lastKey: null, lastTime: 0 };
+const listeners = [];
+function onChange(fn) { listeners.push(fn); }
+function emitChange(info = {}) { for (const fn of listeners) fn(info); }
+
+// Apply a change to `doc`. Typing in the same field within 1.5 s is merged into one undo step.
+function mutate(fn, opts = {}) {
+  const snap = JSON.stringify(doc);
+  const now = Date.now();
+  const merge = opts.key && opts.key === history.lastKey && now - history.lastTime < 1500;
+  const result = fn();
+  if (!opts.noHistory && !merge) { history.undo.push(snap); if (history.undo.length > 200) history.undo.shift(); history.redo = []; }
+  history.lastKey = opts.key || null; history.lastTime = now;
+  emitChange(opts);
+  return result;
+}
+function checkpoint() { history.undo.push(JSON.stringify(doc)); history.redo = []; history.lastKey = null; }
+function undo() {
+  if (!history.undo.length) return;
+  history.redo.push(JSON.stringify(doc));
+  doc = JSON.parse(history.undo.pop());
+  history.lastKey = null;
+  emitChange({ full: true });
+}
+function redo() {
+  if (!history.redo.length) return;
+  history.undo.push(JSON.stringify(doc));
+  doc = JSON.parse(history.redo.pop());
+  history.lastKey = null;
+  emitChange({ full: true });
+}
+function replaceDoc(d, opts = {}) {
+  if (doc && !opts.noHistory) checkpoint();
+  doc = d;
+  emitChange({ full: true });
+}
+
+// ---------- graph: layout, SVG rendering, interaction ----------
+const G = {
+  COLW: 214, GAP: 92, PADX: 28, TOP: 70, PAD: 10, LINE: 17, VGAP: 14, FONT_PX: 13,
+  FAMILY: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+};
+const STAGE_COLORS = {
+  inputs:     { fill: '#f1f3f5', stroke: '#c3cad1', head: '#5f6b76' },
+  activities: { fill: '#eef2f8', stroke: '#b5c3d8', head: '#4f6788' },
+  outputs:    { fill: '#edf5f2', stroke: '#a9cbbf', head: '#3f7865' },
+  outcomes:   { fill: '#fcefe8', stroke: '#e7b49b', head: '#c0622f' },
+  impacts:    { fill: '#d0673a', stroke: '#b4542b', head: '#c0622f', text: '#ffffff', sub: '#fde3d6' },
+};
+const STAGE_ICON = { inputs: '→', activities: '⚙', outputs: '◆', outcomes: '◎', impacts: '✷' };
+
+const measureCtx = document.createElement('canvas').getContext('2d');
+function textWidth(t, px = G.FONT_PX, weight = '') { measureCtx.font = `${weight} ${px}px ${G.FAMILY}`; return measureCtx.measureText(t).width; }
+function wrap(text, maxW, px = G.FONT_PX) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (textWidth(t, px) <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; }
+    // hard-break very long words
+    while (textWidth(cur, px) > maxW && cur.length > 4) {
+      let k = cur.length - 1; while (k > 1 && textWidth(cur.slice(0, k) + '-', px) > maxW) k--;
+      lines.push(cur.slice(0, k) + '-'); cur = cur.slice(k);
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function nodeSubline(stage, n) {
+  const bits = [];
+  if (stage === 'inputs' && n.kind) bits.push(n.kind);
+  if (stage === 'outputs' && n.output_kinds) bits.push(n.output_kinds.join(', '));
+  if (stage === 'outcomes' && n.change_in) bits.push(n.change_in);
+  if ((stage === 'outcomes' || stage === 'impacts') && n.impact_area) bits.push(n.impact_area.replace(/_/g, ' '));
+  if (stage === 'impacts' && n.timeframe) bits.push(n.timeframe + '-term');
+  const ni = (n.indicators || []).length, ne = (n.evidence || []).length;
+  const counts = [];
+  if (ni) counts.push(`${ni} ind.`);
+  if (ne) counts.push(`${ne} ev.`);
+  return { meta: bits.join(' · '), counts: counts.join(' · ') };
+}
+
+function computeLayout(d) {
+  const nodes = {};
+  const cols = {};
+  const innerW = G.COLW - 2 * G.PAD;
+  let maxH = 0;
+  STAGES.forEach((st, ci) => {
+    const x = G.PADX + ci * (G.COLW + G.GAP);
+    let y = 0;
+    const list = [];
+    for (const n of d.pathway[st]) {
+      const lines = n.description ? wrap(n.description, innerW) : [];
+      const sub = nodeSubline(st, n);
+      const subLines = sub.meta ? wrap(sub.meta, innerW - (sub.counts ? textWidth(sub.counts, 10.5) + 8 : 0), 10.5) : [];
+      const subH = (sub.meta || sub.counts) ? Math.max(1, subLines.length) * 13 + 6 : 0;
+      const h = G.PAD * 2 + Math.max(1, lines.length) * G.LINE + subH;
+      const box = { id: n.id, stage: st, x, y, w: G.COLW, h, lines, sub, subLines, node: n };
+      list.push(box);
+      y += h + G.VGAP;
+    }
+    const colH = Math.max(0, y - G.VGAP);
+    cols[st] = { x, h: colH, list };
+    maxH = Math.max(maxH, colH);
+  });
+  maxH = Math.max(maxH, 120);
+  for (const st of STAGES) {
+    const off = G.TOP + (maxH - cols[st].h) / 2;
+    for (const b of cols[st].list) { b.y += off; nodes[b.id] = b; }
+  }
+  const width = G.PADX * 2 + STAGES.length * G.COLW + (STAGES.length - 1) * G.GAP;
+  const height = G.TOP + maxH + 70;
+  // edges with spread anchor points
+  const edges = [];
+  for (const st of STAGES.slice(0, -1)) for (const n of d.pathway[st]) for (const t of n.contributes_to || []) {
+    if (nodes[n.id] && nodes[t] && nodes[t].stage === NEXT[st]) edges.push({ from: n.id, to: t });
+  }
+  const outs = {}, ins = {};
+  for (const e of edges) { (outs[e.from] = outs[e.from] || []).push(e); (ins[e.to] = ins[e.to] || []).push(e); }
+  const spread = (b, list, key, other) => {
+    list.sort((a, c) => (nodes[a[other]].y + nodes[a[other]].h / 2) - (nodes[c[other]].y + nodes[c[other]].h / 2));
+    const k = list.length, step = k > 1 ? Math.min(9, (b.h - 14) / (k - 1)) : 0;
+    list.forEach((e, i) => (e[key] = b.y + b.h / 2 + (i - (k - 1) / 2) * step));
+  };
+  for (const id in outs) spread(nodes[id], outs[id], 'y1', 'to');
+  for (const id in ins) spread(nodes[id], ins[id], 'y2', 'from');
+  return { nodes, cols, edges, width, height, maxH };
+}
+
+function edgePath(L, e) {
+  const a = L.nodes[e.from], b = L.nodes[e.to];
+  const x1 = a.x + a.w, x2 = b.x, dx = (x2 - x1) * 0.5;
+  return `M${x1},${e.y1} C${x1 + dx},${e.y1} ${x2 - dx},${e.y2} ${x2},${e.y2}`;
+}
+
+// Render the whole graph as an SVG string. forExport drops UI-only elements and adds a title.
+function renderSvg(d, L, opts = {}) {
+  const exp = !!opts.forExport;
+  const titleH = exp ? 44 : 0;
+  const W = L.width, H = L.height + titleH - (exp ? 46 : 0);
+  const o = [];
+  o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * (opts.scale || 1)}" height="${H * (opts.scale || 1)}" viewBox="0 0 ${W} ${H}" font-family='${G.FAMILY}'>`);
+  o.push(`<style>
+    .edge{fill:none;stroke:#9aa5b1;stroke-width:1.3;opacity:.85}
+    .edge-hit{fill:none;stroke:transparent;stroke-width:10;cursor:pointer}
+    .node{cursor:pointer}
+    .node text{pointer-events:none}
+    .dim{opacity:.22}
+    .hl .edge,.edge.hl{stroke:#d0673a;stroke-width:2;opacity:1}
+    .sel rect.box{stroke:#1f2933;stroke-width:2.2}
+    .port{fill:#fff;stroke:#8a96a3;stroke-width:1.4;cursor:crosshair;opacity:0}
+    .node:hover .port,.port.show{opacity:1}
+    .port:hover{fill:#d0673a;stroke:#d0673a}
+    .addbtn{cursor:pointer}
+    .addbtn:hover rect{fill:#fdf0ea;stroke:#d0673a}
+    .droptarget rect.box{stroke:#d0673a;stroke-width:2.5;stroke-dasharray:4 3}
+    .badlink rect.box{opacity:.5}
+  </style>`);
+  o.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff" class="bg"/>`);
+  o.push(`<g transform="translate(0,${titleH})">`);
+  if (exp) {
+    const t = d.service_activity_metadata.title || 'Impact pathway';
+    o.push(`<text x="${G.PADX}" y="-14" font-size="20" font-weight="600" fill="#1f2933">${esc(t)}</text>`);
+  }
+  // column headers
+  STAGES.forEach(st => {
+    const x = L.cols[st].x, c = STAGE_COLORS[st];
+    o.push(`<text x="${x}" y="32" font-size="19" font-weight="600" fill="${c.head}">${STAGE_ICON[st]} ${STAGE_LABEL[st]}</text>`);
+    o.push(`<line x1="${x}" x2="${x + G.COLW}" y1="44" y2="44" stroke="${c.stroke}" stroke-width="2"/>`);
+  });
+  // edges
+  o.push('<g class="edges">');
+  for (const e of L.edges) {
+    const p = edgePath(L, e);
+    o.push(`<path class="edge" d="${p}" data-from="${esc(e.from)}" data-to="${esc(e.to)}"/>`);
+    if (!exp) o.push(`<path class="edge-hit" d="${p}" data-from="${esc(e.from)}" data-to="${esc(e.to)}"/>`);
+  }
+  o.push('</g>');
+  // nodes
+  o.push('<g class="nodes">');
+  for (const id in L.nodes) {
+    const b = L.nodes[id], c = STAGE_COLORS[b.stage];
+    const tc = c.text || '#1f2933', sc = c.sub || '#5f6b76';
+    o.push(`<g class="node" data-id="${esc(id)}" transform="translate(${b.x},${b.y})">`);
+    o.push(`<rect class="box" width="${b.w}" height="${b.h}" rx="4" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.2"/>`);
+    if (b.lines.length) {
+      b.lines.forEach((ln, i) => o.push(`<text x="${G.PAD}" y="${G.PAD + 13 + i * G.LINE}" font-size="${G.FONT_PX}" fill="${tc}">${esc(ln)}</text>`));
+    } else {
+      o.push(`<text x="${G.PAD}" y="${G.PAD + 13}" font-size="${G.FONT_PX}" fill="${tc}" font-style="italic" opacity=".6">(no description)</text>`);
+    }
+    if (b.sub.meta || b.sub.counts) {
+      const sy = G.PAD + Math.max(1, b.lines.length) * G.LINE + 10;
+      b.subLines.forEach((ln, i) => o.push(`<text x="${G.PAD}" y="${sy + i * 13}" font-size="10.5" fill="${sc}">${esc(ln)}</text>`));
+      if (b.sub.counts) o.push(`<text x="${b.w - G.PAD}" y="${sy}" font-size="10.5" fill="${sc}" text-anchor="end">${esc(b.sub.counts)}</text>`);
+    }
+    if (!exp && NEXT[b.stage]) o.push(`<circle class="port" cx="${b.w}" cy="${b.h / 2}" r="6" data-port="${esc(id)}"/>`);
+    o.push('</g>');
+  }
+  o.push('</g>');
+  // add buttons
+  if (!exp) {
+    STAGES.forEach(st => {
+      const col = L.cols[st];
+      const last = col.list[col.list.length - 1];
+      const y = last ? last.y + last.h + 12 : G.TOP + L.maxH / 2 - 15;
+      o.push(`<g class="addbtn" data-add="${st}" transform="translate(${col.x},${y})"><rect width="${G.COLW}" height="28" rx="4" fill="#fff" stroke="#c9d0d6" stroke-dasharray="4 3"/><text x="${G.COLW / 2}" y="18.5" text-anchor="middle" font-size="12.5" fill="#6b7682">+ Add ${STAGE_SINGULAR[st]}</text></g>`);
+    });
+  }
+  o.push('</g></svg>');
+  return o.join('\n');
+}
+
+// ---------- live view ----------
+const view = { zoom: 1, layout: null, hover: null, drag: null };
+const canvasEl = () => document.getElementById('canvas');
+
+function drawGraph() {
+  view.layout = computeLayout(doc);
+  const L = view.layout;
+  const host = canvasEl();
+  const sx = host.scrollLeft, sy = host.scrollTop;
+  host.innerHTML = renderSvg(doc, L);
+  const svg = host.querySelector('svg');
+  svg.setAttribute('width', L.width * view.zoom);
+  svg.setAttribute('height', L.height * view.zoom);
+  host.scrollLeft = sx; host.scrollTop = sy;
+  applyHighlight();
+  document.getElementById('zoomLabel').textContent = Math.round(view.zoom * 100) + '%';
+}
+
+// Highlight the selected/hovered entry with everything up- and downstream of it.
+function connectedSet(id) {
+  const set = new Set([id]);
+  const preds = {};
+  for (const st of STAGES) for (const n of doc.pathway[st]) for (const t of n.contributes_to || []) (preds[t] = preds[t] || []).push(n.id);
+  const down = [id], up = [id];
+  while (down.length) { const x = down.pop(); const f = findNode(x); for (const t of (f && f.node.contributes_to) || []) if (!set.has(t)) { set.add(t); down.push(t); } }
+  const seenUp = new Set([id]);
+  while (up.length) { const x = up.pop(); for (const p of preds[x] || []) if (!seenUp.has(p)) { seenUp.add(p); set.add(p); up.push(p); } }
+  return set;
+}
+function applyHighlight() {
+  const svg = canvasEl().querySelector('svg');
+  if (!svg) return;
+  const focus = view.hover || (state.sel && state.sel.kind === 'node' ? state.sel.id : null);
+  const set = focus && findNode(focus) ? connectedSet(focus) : null;
+  svg.querySelectorAll('.node').forEach(g => {
+    g.classList.toggle('dim', !!set && !set.has(g.dataset.id));
+    g.classList.toggle('sel', !!state.sel && state.sel.kind === 'node' && state.sel.id === g.dataset.id);
+  });
+  svg.querySelectorAll('path.edge').forEach(p => {
+    const on = set && set.has(p.dataset.from) && set.has(p.dataset.to);
+    const selEdge = state.sel && state.sel.kind === 'edge' && state.sel.from === p.dataset.from && state.sel.to === p.dataset.to;
+    p.classList.toggle('dim', !!set && !on);
+    p.classList.toggle('hl', !!on || !!selEdge);
+  });
+}
+
+function svgPoint(evt) {
+  const svg = canvasEl().querySelector('svg');
+  const r = svg.getBoundingClientRect();
+  return { x: (evt.clientX - r.left) / view.zoom, y: (evt.clientY - r.top) / view.zoom };
+}
+
+function initGraphEvents() {
+  const host = canvasEl();
+  host.addEventListener('mouseover', e => {
+    const g = e.target.closest('.node');
+    const id = g ? g.dataset.id : null;
+    if (id !== view.hover && !view.drag) { view.hover = id; applyHighlight(); }
+  });
+  host.addEventListener('mouseleave', () => { if (!view.drag) { view.hover = null; applyHighlight(); } });
+
+  host.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    const port = e.target.closest('[data-port]');
+    const g = e.target.closest('.node');
+    if (port) {
+      e.preventDefault();
+      view.drag = { type: 'link', from: port.dataset.port, start: svgPoint(e) };
+      return;
+    }
+    if (g) {
+      e.preventDefault();
+      view.drag = { type: 'move', id: g.dataset.id, start: svgPoint(e), el: g, moved: false };
+    }
+  });
+  window.addEventListener('mousemove', e => {
+    const d = view.drag;
+    if (!d) return;
+    const p = svgPoint(e);
+    const svg = canvasEl().querySelector('svg');
+    if (d.type === 'link') {
+      const a = view.layout.nodes[d.from];
+      if (!d.temp) {
+        d.temp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        d.temp.setAttribute('class', 'edge hl');
+        d.temp.setAttribute('stroke-dasharray', '5 4');
+        svg.querySelector('.edges').appendChild(d.temp);
+      }
+      const x1 = a.x + a.w, y1 = a.y + a.h / 2, dx = (p.x - x1) / 2;
+      d.temp.setAttribute('d', `M${x1},${y1 + 44 * 0} C${x1 + dx},${y1} ${p.x - dx},${p.y} ${p.x},${p.y}`);
+      svg.querySelectorAll('.node').forEach(g => g.classList.remove('droptarget'));
+      const t = nodeAt(p);
+      if (t && t.stage === NEXT[a.stage]) svg.querySelector(`.node[data-id="${CSS.escape(t.id)}"]`).classList.add('droptarget');
+    } else if (d.type === 'move') {
+      const dy = p.y - d.start.y;
+      if (!d.moved && Math.abs(dy) < 5) return;
+      d.moved = true;
+      const b = view.layout.nodes[d.id];
+      d.el.setAttribute('transform', `translate(${b.x},${b.y + dy})`);
+      d.el.style.opacity = .8;
+      d.dropY = b.y + b.h / 2 + dy;
+    }
+  });
+  window.addEventListener('mouseup', e => {
+    const d = view.drag;
+    if (!d) return;
+    view.drag = null;
+    if (d.type === 'link') {
+      if (d.temp) d.temp.remove();
+      const t = nodeAt(svgPoint(e));
+      const a = view.layout.nodes[d.from];
+      if (t && t.stage === NEXT[a.stage]) {
+        const exists = (a.node.contributes_to || []).includes(t.id);
+        mutate(() => (exists ? ops.unlink(d.from, t.id) : ops.link(d.from, t.id)));
+        toast(exists ? `Removed link ${d.from} → ${t.id}` : `Linked ${d.from} → ${t.id}`);
+      } else drawGraph();
+    } else if (d.type === 'move') {
+      if (!d.moved) { select({ kind: 'node', id: d.id }); return; }
+      const col = view.layout.cols[view.layout.nodes[d.id].stage].list.filter(b => b.id !== d.id);
+      let idx = col.findIndex(b => d.dropY < b.y + b.h / 2);
+      if (idx < 0) idx = col.length;
+      mutate(() => ops.move(d.id, idx));
+    }
+  });
+  host.addEventListener('click', e => {
+    const add = e.target.closest('[data-add]');
+    if (add) { addNodeUI(add.dataset.add); return; }
+    const hit = e.target.closest('.edge-hit');
+    if (hit) { select({ kind: 'edge', from: hit.dataset.from, to: hit.dataset.to }); return; }
+    if (!e.target.closest('.node') && e.target.closest('svg')) select(null);
+  });
+  host.addEventListener('dblclick', e => {
+    const g = e.target.closest('.node');
+    if (g) { select({ kind: 'node', id: g.dataset.id }); setTimeout(() => { const t = document.querySelector('#tab-selection textarea'); if (t) t.focus(); }, 0); }
+  });
+  host.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    setZoom(view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+  }, { passive: false });
+}
+function nodeAt(p) {
+  for (const id in view.layout.nodes) {
+    const b = view.layout.nodes[id];
+    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b;
+  }
+  return null;
+}
+function setZoom(z) { view.zoom = Math.max(0.3, Math.min(2.5, z)); drawGraph(); }
+function zoomFit() {
+  const host = canvasEl();
+  const L = view.layout || computeLayout(doc);
+  setZoom(Math.min((host.clientWidth - 10) / L.width, (host.clientHeight - 10) / L.height, 1.5));
+}
+function scrollToNode(id) {
+  const b = view.layout && view.layout.nodes[id];
+  if (!b) return;
+  const host = canvasEl();
+  const cx = (b.x + b.w / 2) * view.zoom, cy = (b.y + b.h / 2) * view.zoom;
+  if (cx < host.scrollLeft || cx > host.scrollLeft + host.clientWidth || cy < host.scrollTop || cy > host.scrollTop + host.clientHeight) {
+    host.scrollTo({ left: cx - host.clientWidth / 2, top: cy - host.clientHeight / 2, behavior: 'smooth' });
+  }
+}
+
+// ---------- export ----------
+function download(name, blobOrText, type) {
+  const blob = blobOrText instanceof Blob ? blobOrText : new Blob([blobOrText], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function baseName() { return (doc.service_activity_metadata.id || doc.service_activity_metadata.title || 'pathway').toString().replace(/[^\w.-]+/g, '_'); }
+function exportSvg() {
+  const L = computeLayout(doc);
+  download(baseName() + '.svg', renderSvg(doc, L, { forExport: true }), 'image/svg+xml');
+}
+function exportPng(scale = 2) {
+  const L = computeLayout(doc);
+  const svgText = renderSvg(doc, L, { forExport: true });
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = img.width * scale; c.height = img.height * scale;
+    const ctx = c.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0);
+    c.toBlob(b => download(baseName() + '.png', b), 'image/png');
+  };
+  img.onerror = () => toast('PNG export failed in this browser; try SVG export instead.');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+}
+
+// ---------- inspector: forms for the selection, overview (metadata), check, YAML ----------
+const state = { sel: null, tab: 'overview' };
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return el;
+}
+const opt = (v, label, cur) => h('option', { value: v, selected: v === cur ? 'selected' : null }, label ?? v);
+
+function field(label, control, help, required) {
+  return h('div', { class: 'field' }, h('label', {}, label, required ? h('span', { class: 'req', title: 'required' }, '*') : null), control, help ? h('div', { class: 'help' }, help) : null);
+}
+// key identifies the field for undo merging
+function textInput(obj, key, uid, { multiline = false, rows = 3, placeholder = '', onCommit } = {}) {
+  const el = h(multiline ? 'textarea' : 'input', { type: multiline ? null : 'text', rows: multiline ? rows : null, placeholder, value: obj[key] ?? '' });
+  el.addEventListener('input', () => mutate(() => setKey(obj, key, el.value), { key: uid + '.' + key, keepInspector: true }));
+  if (onCommit) el.addEventListener('change', onCommit);
+  return el;
+}
+function selectInput(obj, key, uid, values, { emptyLabel = '—' } = {}) {
+  const cur = obj[key];
+  const el = h('select', { class: 'full' }, opt('', emptyLabel, cur ?? ''), values.map(v => opt(v, v, cur)));
+  if (cur != null && !values.includes(cur)) el.append(opt(cur, `${cur} (not in list)`, cur));
+  el.addEventListener('change', () => mutate(() => setKey(obj, key, el.value), { key: uid + '.' + key, keepInspector: true }));
+  return el;
+}
+// Ordered list of values, either from a fixed list or free text. The first one can be marked as main.
+function chipList(obj, key, uid, values, { markFirst = false, placeholder = 'add…' } = {}) {
+  const wrapEl = h('div', { class: 'chips' });
+  const render = () => {
+    wrapEl.innerHTML = '';
+    const cur = obj[key] || [];
+    cur.forEach((v, i) => {
+      const bad = values && !values.includes(v);
+      wrapEl.append(h('span', { class: 'chip' + (markFirst && i === 0 ? ' main' : ''), title: markFirst && i === 0 ? 'main (first)' : bad ? 'not in the value list' : '' },
+        (bad ? '⚠ ' : '') + v,
+        markFirst && i > 0 ? h('button', { title: 'make main (move first)', onclick: () => { mutate(() => { const a = [...cur]; a.splice(i, 1); a.unshift(v); obj[key] = a; }, { keepInspector: true }); render(); } }, '↑') : null,
+        h('button', { title: 'remove', onclick: () => { mutate(() => setKey(obj, key, cur.filter((_, j) => j !== i)), { keepInspector: true }); render(); } }, '×')));
+    });
+    if (values) {
+      const left = values.filter(v => !cur.includes(v));
+      if (left.length) {
+        const s = h('select', {}, opt('', '+ add'), left.map(v => opt(v)));
+        s.addEventListener('change', () => { if (s.value) { mutate(() => (obj[key] = [...cur, s.value]), { keepInspector: true }); render(); } });
+        wrapEl.append(s);
+      }
+    } else {
+      const inp = h('input', { type: 'text', placeholder, size: 14 });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && inp.value.trim()) { e.preventDefault(); const v = inp.value.trim(); mutate(() => (obj[key] = [...cur, v]), { keepInspector: true }); render(); wrapEl.querySelector('input').focus(); }
+      });
+      wrapEl.append(inp);
+    }
+  };
+  render();
+  return wrapEl;
+}
+
+// ---------- tabs ----------
+function setTab(t) {
+  state.tab = t;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.id === 'tab-' + t));
+  renderTab(t);
+}
+function renderTab(t = state.tab) {
+  if (t === 'selection') renderSelection();
+  else if (t === 'overview') renderOverview();
+  else if (t === 'check') renderCheck();
+  else if (t === 'yaml') renderYamlTab();
+}
+
+function select(sel, opts = {}) {
+  state.sel = sel;
+  applyHighlight();
+  if (sel && sel.kind === 'meta') setTab('overview');
+  else if (sel) { setTab('selection'); if (sel.kind === 'node' && opts.scroll) scrollToNode(sel.id); }
+  else if (state.tab === 'selection') renderSelection();
+}
+
+// ---------- selection tab ----------
+function renderSelection() {
+  const host = document.getElementById('tab-selection');
+  host.innerHTML = '';
+  const sel = state.sel;
+  if (sel && sel.kind === 'edge') {
+    const a = findNode(sel.from), b = findNode(sel.to);
+    if (!a || !b) { state.sel = null; return renderSelection(); }
+    host.append(
+      h('h3', { class: 'sec' }, 'Link'),
+      h('p', {}, h('code', {}, sel.from), ' ', trunc(a.node.description, 80)),
+      h('p', { class: 'muted' }, 'contributes to'),
+      h('p', {}, h('code', {}, sel.to), ' ', trunc(b.node.description, 80)),
+      h('button', { class: 'danger', onclick: () => { mutate(() => ops.unlink(sel.from, sel.to)); select(null); } }, 'Remove link'));
+    return;
+  }
+  const f = sel && sel.kind === 'node' ? findNode(sel.id) : null;
+  if (!f) {
+    host.append(h('p', { class: 'empty-note' }, 'Select an entry in the graph to edit it, or use “+ Add” at the bottom of a column.'));
+    return;
+  }
+  renderNodeForm(host, f.stage, f.node);
+}
+
+function renderNodeForm(host, stage, n) {
+  const sec = SCHEMA_SECTION[stage];
+  const uid = 'node:' + n.id;
+  const c = STAGE_COLORS[stage];
+  const arr = doc.pathway[stage];
+  const idx = arr.indexOf(n);
+  host.append(h('div', { class: 'ins-head' },
+    h('span', { class: 'stage-pill', style: `background:${c.fill};color:${c.text ? '#fff' : c.head};border:1px solid ${c.stroke}` }, STAGE_SINGULAR[stage]),
+    h('code', {}, n.id),
+    h('div', { class: 'actions' },
+      h('button', { title: 'Move up', disabled: idx === 0, onclick: () => mutate(() => ops.move(n.id, idx - 1)) }, '↑'),
+      h('button', { title: 'Move down', disabled: idx === arr.length - 1, onclick: () => mutate(() => ops.move(n.id, idx + 1)) }, '↓'),
+      h('button', { class: 'danger', title: 'Delete this entry (Delete key)', onclick: () => deleteSelected() }, 'Delete'))));
+
+  host.append(field('Description', textInput(n, 'description', uid, { multiline: true }), fieldHelp(sec, 'description'), true));
+
+  const idInp = h('input', { type: 'text', value: n.id });
+  idInp.addEventListener('change', () => {
+    try { const nid = mutate(() => ops.renameId(n.id, idInp.value)); state.sel = { kind: 'node', id: nid }; renderSelection(); }
+    catch (e) { toast(e.message); idInp.value = n.id; }
+  });
+  const fieldsRow = [];
+  for (const k of STAGE_FIELDS[stage]) {
+    if (k === 'output_kinds') fieldsRow.push(field('Output kinds', chipList(n, k, uid, L.output_kinds), fieldHelp(sec, k), true));
+    else fieldsRow.push(field(k.replace(/_/g, ' '), selectInput(n, k, uid, L[NODE_ENUMS[k]]), fieldHelp(sec, k), isRequired(sec, k)));
+  }
+  host.append(...fieldsRow);
+  host.append(field('id', idInp, 'Used for links. Renaming updates all links.'));
+
+  // links
+  if (PREV[stage]) host.append(linkList('Receives from', PREV[stage], n, 'in'));
+  if (NEXT[stage]) host.append(linkList('Contributes to', NEXT[stage], n, 'out'));
+
+  if (stage !== 'inputs') {
+    // indicators
+    host.append(h('h3', { class: 'sec' }, `Indicators (${(n.indicators || []).length})`,
+      h('button', { onclick: () => { mutate(() => (n.indicators = [...(n.indicators || []), { name: '', type: 'quantitative' }])); openLast = 'ind'; renderSelection(); } }, '+ indicator')));
+    if (!(n.indicators || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'indicators')));
+    (n.indicators || []).forEach((ind, i) => host.append(indicatorCard(n, ind, i, uid)));
+    // evidence
+    host.append(h('h3', { class: 'sec' }, `Evidence (${(n.evidence || []).length})`,
+      h('button', { onclick: () => { mutate(() => (n.evidence = [...(n.evidence || []), { description: '' }])); openLast = 'ev'; renderSelection(); } }, '+ evidence')));
+    if (!(n.evidence || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'evidence')));
+    (n.evidence || []).forEach((ev, i) => host.append(evidenceCard(n, ev, i, uid)));
+  }
+  // unknown keys are kept and shown
+  const known = new Set([...KEY_ORDER.node]);
+  const extra = Object.fromEntries(Object.entries(n).filter(([k]) => !known.has(k)));
+  if (Object.keys(extra).length) host.append(h('h3', { class: 'sec' }, 'Other fields (kept on save)'), h('pre', { class: 'extra' }, jsyaml.dump(extra)));
+  // local issues
+  const issues = validate().filter(x => x.id === n.id);
+  if (issues.length) {
+    host.append(h('h3', { class: 'sec' }, 'Check'));
+    issues.forEach(x => host.append(issueEl(x, false)));
+  }
+  openLast = null;
+}
+let openLast = null;
+
+function linkList(title, otherStage, n, dir) {
+  const box = h('div', { class: 'linklist' });
+  const others = doc.pathway[otherStage];
+  if (!others.length) box.append(h('div', { class: 'empty-note', style: 'padding:6px 8px' }, `No ${otherStage} yet.`));
+  for (const o of others) {
+    const on = dir === 'out' ? (n.contributes_to || []).includes(o.id) : (o.contributes_to || []).includes(n.id);
+    const cb = h('input', { type: 'checkbox', checked: on });
+    cb.addEventListener('change', () => {
+      const [a, b] = dir === 'out' ? [n.id, o.id] : [o.id, n.id];
+      mutate(() => (cb.checked ? ops.link(a, b) : ops.unlink(a, b)), { keepInspector: true });
+    });
+    box.append(h('label', {}, cb, h('span', {}, h('code', {}, o.id), ' ', trunc(o.description, 70))));
+  }
+  // dangling references
+  if (dir === 'out') for (const t of n.contributes_to || []) if (!others.some(o => o.id === t)) {
+    box.append(h('label', { style: 'color:var(--err)' }, h('button', { onclick: () => { mutate(() => ops.unlink(n.id, t)); renderSelection(); } }, '×'), ` unknown id ${t}`));
+  }
+  return h('div', {}, h('h3', { class: 'sec' }, title + ` (${otherStage})`), box);
+}
+
+function indicatorCard(n, ind, i, uid) {
+  const id = `${uid}.ind${i}`;
+  const isLast = openLast === 'ind' && i === n.indicators.length - 1;
+  const sum = h('span', { class: 'sum-text' }, ind.name || '(unnamed indicator)');
+  const card = h('details', { class: 'card', open: isLast },
+    h('summary', {}, sum, h('span', { class: 'muted' }, ind.type || ''),
+      h('button', { title: 'remove indicator', onclick: e => { e.preventDefault(); mutate(() => setKey(n, 'indicators', n.indicators.filter((_, j) => j !== i))); renderSelection(); } }, '×')),
+    h('div', { class: 'card-body' },
+      field('Name', (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), null, true),
+      h('div', { class: 'row2' },
+        field('Type', selectInput(ind, 'type', id, L.indicator_type), null, true),
+        field('Unit', textInput(ind, 'unit', id))),
+      field('Data source', textInput(ind, 'data_source', id), fieldHelp('indicator (shared)', 'data_source')),
+      h('div', { class: 'row2' },
+        field('Collection method', selectInput(ind, 'collection_method', id, L.collection_method)),
+        field('Availability', selectInput(ind, 'availability', id, L.availability))),
+      h('div', { class: 'row2' },
+        field('Effort', selectInput(ind, 'effort', id, L.effort)),
+        field('Catalogue ref.', textInput(ind, 'catalog_ref', id))),
+      field('Limitations', textInput(ind, 'limitations', id, { multiline: true, rows: 2 }), fieldHelp('indicator (shared)', 'limitations'))));
+  return card;
+}
+function evidenceCard(n, ev, i, uid) {
+  const id = `${uid}.ev${i}`;
+  const isLast = openLast === 'ev' && i === n.evidence.length - 1;
+  const sum = h('span', { class: 'sum-text' }, ev.description || '(no description)');
+  return h('details', { class: 'card', open: isLast },
+    h('summary', {}, sum, h('span', { class: 'muted' }, ev.type || ''),
+      h('button', { title: 'remove evidence', onclick: e => { e.preventDefault(); mutate(() => setKey(n, 'evidence', n.evidence.filter((_, j) => j !== i))); renderSelection(); } }, '×')),
+    h('div', { class: 'card-body' },
+      field('Description', (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), fieldHelp('evidence (shared)', 'description'), true),
+      field('Type', selectInput(ev, 'type', id, L.evidence_type)),
+      field('Link', textInput(ev, 'link', id, { placeholder: 'https://…' }))));
+}
+
+function addNodeUI(stage) {
+  let n;
+  mutate(() => {
+    const fields = {};
+    if (stage === 'inputs') fields.kind = undefined;
+    n = ops.addNode(stage, fields);
+    // convenience: link from the selected entry if it sits in the previous column
+    const s = state.sel && state.sel.kind === 'node' ? findNode(state.sel.id) : null;
+    if (s && NEXT[s.stage] === stage) ops.link(s.node.id, n.id);
+  });
+  select({ kind: 'node', id: n.id }, { scroll: true });
+  setTimeout(() => { const t = document.querySelector('#tab-selection textarea'); if (t) t.focus(); }, 0);
+}
+function deleteSelected() {
+  const s = state.sel;
+  if (!s) return;
+  if (s.kind === 'node') { mutate(() => ops.deleteNode(s.id)); toast(`Deleted ${s.id} (Undo with Ctrl/Cmd+Z)`); select(null); }
+  else if (s.kind === 'edge') { mutate(() => ops.unlink(s.from, s.to)); select(null); }
+}
+
+// ---------- overview tab (service_activity_metadata + assessment_context) ----------
+function renderOverview() {
+  const host = document.getElementById('tab-overview');
+  host.innerHTML = '';
+  const m = doc.service_activity_metadata, c = doc.assessment_context;
+  const sm = 'service_activity_metadata', sc = 'assessment_context';
+  host.append(h('h3', { class: 'sec' }, 'Service or activity'));
+  host.append(field('Title', textInput(m, 'title', 'meta'), fieldHelp(sm, 'title'), true));
+  const catSel = selectInput(m, 'category', 'meta', L.category);
+  catSel.addEventListener('change', () => renderOverview());
+  const types = Object.keys(TYPES).filter(t => !m.category || TYPES[t].category === m.category);
+  const typeSel = h('select', { class: 'full' }, opt('', '—', m.type ?? ''), types.map(t => opt(t, `${t} (${TYPES[t].rhythm})`, m.type)));
+  if (m.type && !types.includes(m.type)) typeSel.append(opt(m.type, `${m.type} (does not match category)`, m.type));
+  typeSel.addEventListener('change', () => { mutate(() => { setKey(m, 'type', typeSel.value); if (typeSel.value && !m.category) m.category = TYPES[typeSel.value].category; }, { keepInspector: true }); renderOverview(); });
+  host.append(h('div', { class: 'row2' }, field('Category', catSel, null, true), field('Type', typeSel, null, true)));
+  host.append(h('div', { class: 'help', style: 'margin:-6px 0 10px' }, fieldHelp(sm, 'type')));
+  host.append(field('Description', textInput(m, 'description', 'meta', { multiline: true }), fieldHelp(sm, 'description'), true));
+  host.append(field('Target audience', textInput(m, 'target_audience', 'meta'), fieldHelp(sm, 'target_audience'), true));
+  host.append(h('div', { class: 'row2' },
+    field('id', textInput(m, 'id', 'meta', { placeholder: 'no spaces' }), null, true),
+    field('Language', textInput(m, 'language', 'meta', { placeholder: 'en' }), null, true)));
+  host.append(field('License (of this entry)', textInput(m, 'license', 'meta', { placeholder: 'e.g. CC-BY-4.0' }), fieldHelp(sm, 'license')));
+
+  host.append(h('h3', { class: 'sec' }, 'Assessment context'));
+  host.append(field('Purpose', chipList(c, 'purpose', 'ctx', L.purpose, { markFirst: true }), fieldHelp(sc, 'purpose')));
+  host.append(field('Stakeholders', chipList(c, 'stakeholders', 'ctx', L.stakeholders), fieldHelp(sc, 'stakeholders')));
+  host.append(h('div', { class: 'row2' },
+    field('Timing', selectInput(c, 'timing', 'ctx', L.timing)),
+    field('Domain', textInput(c, 'domain', 'ctx'))));
+  host.append(field('Infrastructure', textInput(c, 'infrastructure', 'ctx'), fieldHelp(sc, 'infrastructure')));
+  host.append(field('Key actors', chipList(c, 'key_actors', 'ctx', null, { placeholder: 'type + Enter' }), fieldHelp(sc, 'key_actors')));
+  const issues = validate().filter(x => x.id === '@meta');
+  if (issues.length) { host.append(h('h3', { class: 'sec' }, 'Check')); issues.forEach(x => host.append(issueEl(x, false))); }
+}
+
+// ---------- check tab ----------
+function issueEl(x, clickable = true) {
+  const el = h('div', { class: `issue ${x.level}${clickable && x.id ? ' clickable' : ''}` }, h('span', { class: 'lvl' }, x.level), h('span', {}, x.msg));
+  if (clickable && x.id) el.addEventListener('click', () => (x.id === '@meta' ? select({ kind: 'meta' }) : select({ kind: 'node', id: x.id }, { scroll: true })));
+  return el;
+}
+function renderCheck() {
+  const host = document.getElementById('tab-check');
+  host.innerHTML = '';
+  const issues = validate();
+  const cnt = l => issues.filter(x => x.level === l).length;
+  host.append(h('p', {}, h('strong', {}, cnt('error') ? 'NOT VALID' : 'VALID'), ` · ${cnt('error')} errors, ${cnt('warning')} warnings, ${cnt('hint')} hints`));
+  host.append(h('p', { class: 'muted' }, 'Errors and warnings follow scripts/validate.py. Hints are editor suggestions based on the interview rules of the skill; they are not schema violations.'));
+  for (const lvl of ['error', 'warning', 'hint']) issues.filter(x => x.level === lvl).forEach(x => host.append(issueEl(x)));
+}
+function updateBadge() {
+  const issues = validate();
+  const e = issues.filter(x => x.level === 'error').length, w = issues.filter(x => x.level === 'warning').length;
+  const b = document.getElementById('checkBadge');
+  b.textContent = e ? `✕ ${e} error${e > 1 ? 's' : ''}${w ? `, ${w} warn.` : ''}` : w ? `✓ valid · ${w} warn.` : '✓ valid';
+  b.className = 'badge ' + (e ? 'bad' : 'ok');
+}
+
+// ---------- YAML tab ----------
+function renderYamlTab() {
+  const host = document.getElementById('tab-yaml');
+  host.innerHTML = '';
+  const ta = h('textarea', { id: 'yamlText', spellcheck: 'false' });
+  ta.value = toYaml();
+  const apply = h('button', { class: 'primary', onclick: () => {
+    try { const { d, notes } = parseYaml(ta.value); replaceDoc(d); toast('YAML applied' + (notes.length ? ` (added ids: ${notes.join(', ')})` : '')); }
+    catch (e) { toast('YAML error: ' + e.message); }
+  } }, 'Apply changes');
+  const copy = h('button', { onclick: () => navigator.clipboard.writeText(ta.value).then(() => toast('Copied')) }, 'Copy');
+  host.append(h('div', { style: 'display:flex;gap:6px;margin-bottom:8px' }, apply, copy, h('span', { class: 'muted', style: 'align-self:center' }, 'Edit the YAML directly, then apply.')), ta);
+}
+
+// ---------- assistant: Claude chat with tools that edit the pathway ----------
+// The Anthropic TypeScript SDK is loaded on demand from a CDN, so the editor itself works offline.
+const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.18.0';
+const MODELS = [
+  ['claude-opus-5-5', 'Claude Opus 5.5'],
+  ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+  ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+];
+// models that accept the server-side refusal fallback
+const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5']);
+const MAX_TOOL_ROUNDS = 25;
+
+const asst = {
+  settings: Object.assign({ model: 'claude-opus-5-5', effort: 'medium', remember: false, apiKey: '' }, JSON.parse(localStorage.getItem('ipe.assistant') || '{}')),
+  messages: [],      // API conversation
+  lastSentYaml: null,
+  busy: false,
+  stream: null,
+  Anthropic: null,
+};
+if (!asst.settings.apiKey) asst.settings.apiKey = sessionStorage.getItem('ipe.key') || '';
+
+function saveAsstSettings() {
+  const s = { ...asst.settings };
+  if (!s.remember) { sessionStorage.setItem('ipe.key', s.apiKey || ''); delete s.apiKey; }
+  localStorage.setItem('ipe.assistant', JSON.stringify(s));
+}
+
+function systemPrompt() {
+  return [
+    DATA.skill_md.replace(/^---[\s\S]*?---\s*/, ''),
+    '\n\n# references/schema.md\n\n' + DATA.schema_md,
+    '\n\n# references/index.md\n\n' + DATA.index_md,
+    `\n\n# You are running inside the Impact Pathway Editor
+
+The person works in a browser-based graph editor that shows the pathway as five columns (inputs → activities → outputs → outcomes → impacts) with links. This changes how you apply the skill above:
+
+- The files and scripts named in the skill are not available here. The schema and the example index are included above. Open a full example with the tool \`get_example\`. Instead of scripts/validate.py, use \`validate_pathway\`. You cannot create or read Excel files here; if someone needs the template, tell them to use the impact-pathway-interview skill elsewhere.
+- Every user message starts with an <editor_state> block: the current pathway as YAML (or a note that it has not changed since you last saw it) and the entry the person has selected. The person can edit the graph by hand between messages, so trust the latest state over your memory.
+- The pathway in the editor is the partial pathway you keep during the interview. Write each answer into it with the tools as soon as you have it, instead of pasting YAML into the chat. The person sees each change in the graph right away and can undo it.
+- Ask before you delete entries the person wrote, or before you replace the whole pathway, unless they asked for it.
+- After a series of changes, run \`validate_pathway\` and fix what it reports or tell the person what still needs their input.
+- Keep chat replies short: the graph shows the content, so summarise what you changed in a sentence or two and then ask the next question. One question at a time.
+- Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".`,
+  ].join('');
+}
+
+const OBJ = { type: 'object', additionalProperties: true };
+const TOOLS = [
+  { name: 'get_pathway', description: 'Return the current pathway as YAML. Use it when you need to re-read the state after several changes.', input_schema: { type: 'object', properties: {} } },
+  { name: 'validate_pathway', description: 'Check the pathway against the schema (same rules as scripts/validate.py) and return errors, warnings and editor hints.', input_schema: { type: 'object', properties: {} } },
+  { name: 'set_metadata', description: 'Set fields of service_activity_metadata or assessment_context. Only the given fields change; set a field to null to remove it. List fields (purpose, stakeholders, key_actors) are replaced as a whole.',
+    input_schema: { type: 'object', properties: { section: { type: 'string', enum: ['service_activity_metadata', 'assessment_context'] }, fields: OBJ }, required: ['section', 'fields'] } },
+  { name: 'add_entry', description: 'Add an entry to a stage of the pathway. Returns the new id. Optionally link it to existing entries: contributes_to lists ids in the next stage, receives_from lists ids in the previous stage.',
+    input_schema: { type: 'object', properties: {
+      stage: { type: 'string', enum: STAGES },
+      description: { type: 'string' },
+      fields: { ...OBJ, description: 'Other fields of the entry, e.g. kind, output_kinds, change_in, impact_area, timeframe, indicators, evidence.' },
+      contributes_to: { type: 'array', items: { type: 'string' } },
+      receives_from: { type: 'array', items: { type: 'string' } },
+    }, required: ['stage', 'description'] } },
+  { name: 'update_entry', description: 'Change fields of an existing entry. Only the given fields change; null removes a field. indicators, evidence, output_kinds and contributes_to are replaced as a whole list. Setting id renames the entry and updates all links.',
+    input_schema: { type: 'object', properties: { id: { type: 'string' }, fields: OBJ }, required: ['id', 'fields'] } },
+  { name: 'delete_entry', description: 'Delete an entry and all links to it.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { name: 'link', description: 'Link an entry to an entry in the next stage (adds `to` to contributes_to of `from`).', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } },
+  { name: 'unlink', description: 'Remove a link between two entries.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } },
+  { name: 'add_indicator', description: 'Append one indicator to an activity, output, outcome or impact. name and type are required; fill the other fields where you can.',
+    input_schema: { type: 'object', properties: { entry_id: { type: 'string' }, indicator: { type: 'object', properties: {
+      name: { type: 'string' }, type: { type: 'string', enum: L.indicator_type }, unit: { type: 'string' }, data_source: { type: 'string' },
+      collection_method: { type: 'string', enum: L.collection_method }, availability: { type: 'string', enum: L.availability }, effort: { type: 'string', enum: L.effort },
+      limitations: { type: 'string' }, catalog_ref: { type: 'string' } }, required: ['name', 'type'] } }, required: ['entry_id', 'indicator'] } },
+  { name: 'add_evidence', description: 'Append one evidence object to an activity, output, outcome or impact.',
+    input_schema: { type: 'object', properties: { entry_id: { type: 'string' }, evidence: { type: 'object', properties: {
+      description: { type: 'string' }, type: { type: 'string', enum: L.evidence_type }, link: { type: 'string' } }, required: ['description'] } }, required: ['entry_id', 'evidence'] } },
+  { name: 'select_entry', description: 'Select and scroll to an entry in the graph so the person sees what you are talking about.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { name: 'get_example', description: 'Return the full YAML of an example pathway from references/examples.', input_schema: { type: 'object', properties: { name: { type: 'string', enum: Object.keys(DATA.examples) } }, required: ['name'] } },
+  { name: 'replace_pathway', description: 'Replace the whole document with the given YAML (all three blocks). Only when starting from scratch or when the person asked for it.', input_schema: { type: 'object', properties: { yaml: { type: 'string' } }, required: ['yaml'] } },
+];
+
+// Value checks so the model gets a clear error instead of silently writing bad values.
+function checkEnums(fields) {
+  const problems = [];
+  for (const [k, lst] of Object.entries(NODE_ENUMS)) if (fields[k] != null && !L[lst].includes(fields[k])) problems.push(`${k} must be one of ${L[lst].join(', ')}`);
+  if (fields.output_kinds != null) {
+    if (!Array.isArray(fields.output_kinds)) problems.push('output_kinds must be a list');
+    else for (const v of fields.output_kinds) if (!L.output_kinds.includes(v)) problems.push(`output_kinds value ${v} must be one of ${L.output_kinds.join(', ')}`);
+  }
+  for (const i of fields.indicators || []) {
+    if (!i.name || !i.type) problems.push('every indicator needs name and type');
+    for (const [k, lst] of [['type', 'indicator_type'], ['collection_method', 'collection_method'], ['availability', 'availability'], ['effort', 'effort']]) if (i[k] != null && !L[lst].includes(i[k])) problems.push(`indicator ${k} must be one of ${L[lst].join(', ')}`);
+  }
+  for (const e of fields.evidence || []) if (e.type != null && !L.evidence_type.includes(e.type)) problems.push(`evidence type must be one of ${L.evidence_type.join(', ')}`);
+  if (problems.length) throw new Error(problems.join('; '));
+}
+function applyFields(obj, fields, skip = []) {
+  for (const [k, v] of Object.entries(fields || {})) if (!skip.includes(k)) setKey(obj, k, v);
+}
+function summarizeIssues() {
+  const v = validate();
+  const e = v.filter(x => x.level === 'error').length, w = v.filter(x => x.level === 'warning').length;
+  return `pathway now has ${e} errors, ${w} warnings`;
+}
+
+function runTool(name, input) {
+  const T = {
+    get_pathway: () => toYaml(),
+    validate_pathway: () => {
+      const v = validate();
+      return v.length ? v.map(x => `${x.level.toUpperCase()} ${x.msg}`).join('\n') : 'VALID: no errors, warnings or hints';
+    },
+    set_metadata: ({ section, fields }) => {
+      const target = doc[section];
+      if (section === 'service_activity_metadata') {
+        if (fields.category != null && !L.category.includes(fields.category)) throw new Error(`category must be one of ${L.category.join(', ')}`);
+        if (fields.type != null && !TYPES[fields.type]) throw new Error(`type must be one of ${Object.keys(TYPES).join(', ')}`);
+      } else {
+        for (const k of ['purpose', 'stakeholders']) for (const v of fields[k] || []) if (!L[k].includes(v)) throw new Error(`${k} value ${v} must be one of ${L[k].join(', ')}`);
+        if (fields.timing != null && !L.timing.includes(fields.timing)) throw new Error(`timing must be one of ${L.timing.join(', ')}`);
+      }
+      applyFields(target, fields);
+      return `ok; ${summarizeIssues()}`;
+    },
+    add_entry: ({ stage, description, fields = {}, contributes_to = [], receives_from = [] }) => {
+      if (!STAGES.includes(stage)) throw new Error(`stage must be one of ${STAGES.join(', ')}`);
+      checkEnums(fields);
+      if (stage === 'inputs' && (fields.indicators || fields.evidence)) throw new Error('inputs have no indicators or evidence');
+      const n = ops.addNode(stage, { ...fields, description, contributes_to: undefined });
+      const errs = [];
+      for (const t of contributes_to) try { ops.link(n.id, t); } catch (e) { errs.push(e.message); }
+      for (const s of receives_from) try { ops.link(s, n.id); } catch (e) { errs.push(e.message); }
+      return `added ${n.id}${errs.length ? '; link problems: ' + errs.join('; ') : ''}; ${summarizeIssues()}`;
+    },
+    update_entry: ({ id, fields }) => {
+      const f = findNode(id);
+      if (!f) throw new Error(`no entry with id ${id}`);
+      checkEnums(fields);
+      if (fields.contributes_to) for (const t of fields.contributes_to) { const b = findNode(t); if (!b || b.stage !== NEXT[f.stage]) throw new Error(`contributes_to ${t} is not an id in ${NEXT[f.stage] || '(none: impacts are the last stage)'}`); }
+      applyFields(f.node, fields, ['id']);
+      let nid = id;
+      if (fields.id && fields.id !== id) nid = ops.renameId(id, fields.id);
+      return `updated ${nid}; ${summarizeIssues()}`;
+    },
+    delete_entry: ({ id }) => { ops.deleteNode(id); if (state.sel && state.sel.id === id) state.sel = null; return `deleted ${id}; ${summarizeIssues()}`; },
+    link: ({ from, to }) => { ops.link(from, to); return `linked ${from} → ${to}`; },
+    unlink: ({ from, to }) => { ops.unlink(from, to); return `unlinked ${from} → ${to}`; },
+    add_indicator: ({ entry_id, indicator }) => {
+      const f = findNode(entry_id);
+      if (!f) throw new Error(`no entry with id ${entry_id}`);
+      if (f.stage === 'inputs') throw new Error('inputs have no indicators');
+      checkEnums({ indicators: [indicator] });
+      f.node.indicators = [...(f.node.indicators || []), indicator];
+      return `added indicator "${indicator.name}" to ${entry_id}`;
+    },
+    add_evidence: ({ entry_id, evidence }) => {
+      const f = findNode(entry_id);
+      if (!f) throw new Error(`no entry with id ${entry_id}`);
+      if (f.stage === 'inputs') throw new Error('inputs have no evidence');
+      if (!evidence.description) throw new Error('evidence needs a description');
+      checkEnums({ evidence: [evidence] });
+      f.node.evidence = [...(f.node.evidence || []), evidence];
+      return `added evidence to ${entry_id}`;
+    },
+    select_entry: ({ id }) => { if (!findNode(id)) throw new Error(`no entry with id ${id}`); setTimeout(() => select({ kind: 'node', id }, { scroll: true })); return 'selected'; },
+    get_example: ({ name }) => { if (!DATA.examples[name]) throw new Error('unknown example'); return DATA.examples[name]; },
+    replace_pathway: ({ yaml }) => {
+      const { d, notes } = parseYaml(yaml);
+      doc = d;
+      state.sel = null;
+      return `pathway replaced${notes.length ? ` (ids added: ${notes.join(', ')})` : ''}; ${summarizeIssues()}`;
+    },
+  };
+  if (!T[name]) throw new Error(`unknown tool ${name}`);
+  return T[name](input || {});
+}
+const READ_ONLY_TOOLS = new Set(['get_pathway', 'validate_pathway', 'get_example', 'select_entry']);
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+function asLog(el) { $('asLog').append(el); $('asLog').scrollTop = $('asLog').scrollHeight; return el; }
+
+function renderMarkdown(src) {
+  const e = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inline = s => e(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+  const out = []; let list = null; let para = [];
+  const flushP = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+  const flushL = () => { if (list) { out.push(`<${list.t}>` + list.items.map(i => `<li>${inline(i)}</li>`).join('') + `</${list.t}>`); list = null; } };
+  const lines = src.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (/^```/.test(ln)) {
+      flushP(); flushL();
+      const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      out.push('<pre>' + e(buf.join('\n')) + '</pre>');
+      continue;
+    }
+    let m;
+    if ((m = ln.match(/^#{1,6}\s+(.*)/))) { flushP(); flushL(); out.push('<h4>' + inline(m[1]) + '</h4>'); }
+    else if ((m = ln.match(/^\s*[-*]\s+(.*)/))) { flushP(); if (!list || list.t !== 'ul') { flushL(); list = { t: 'ul', items: [] }; } list.items.push(m[1]); }
+    else if ((m = ln.match(/^\s*\d+[.)]\s+(.*)/))) { flushP(); if (!list || list.t !== 'ol') { flushL(); list = { t: 'ol', items: [] }; } list.items.push(m[1]); }
+    else if (!ln.trim()) { flushP(); flushL(); }
+    else { flushL(); para.push(ln); }
+  }
+  flushP(); flushL();
+  return out.join('');
+}
+
+function renderAsSettings() {
+  const host = $('asSettings');
+  host.innerHTML = '';
+  const s = asst.settings;
+  const key = h('input', { type: 'password', value: s.apiKey, placeholder: 'sk-ant-…', autocomplete: 'off' });
+  key.addEventListener('change', () => { s.apiKey = key.value.trim(); saveAsstSettings(); renderAsEmpty(); });
+  const remember = h('input', { type: 'checkbox', checked: s.remember });
+  remember.addEventListener('change', () => { s.remember = remember.checked; saveAsstSettings(); });
+  const model = h('select', { class: 'full' }, MODELS.map(([v, l]) => opt(v, l, s.model)));
+  if (!MODELS.some(([v]) => v === s.model)) model.append(opt(s.model, s.model, s.model));
+  model.append(opt('__custom', 'Other model id…'));
+  model.addEventListener('change', () => {
+    if (model.value === '__custom') { const v = prompt('Model id', s.model); if (v) s.model = v.trim(); renderAsSettings(); } else s.model = model.value;
+    saveAsstSettings();
+  });
+  const effort = h('select', { class: 'full' }, ['low', 'medium', 'high', 'xhigh', 'max'].map(v => opt(v, v, s.effort)));
+  effort.addEventListener('change', () => { s.effort = effort.value; saveAsstSettings(); });
+  host.append(
+    field('Anthropic API key', key),
+    h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center;margin:-4px 0 8px' }, remember, 'Remember the key in this browser (localStorage). Otherwise it is kept for this tab only.'),
+    h('div', { class: 'row2' }, field('Model', model), field('Effort', effort)),
+    h('div', { class: 'note' }, 'The key and your pathway are sent directly from this page to api.anthropic.com, nowhere else. Get a key in the Claude Console (platform.claude.com → API keys). Do not enter confidential data you are not allowed to share with Anthropic.'));
+}
+
+function renderAsEmpty() {
+  if (asst.messages.length) return;
+  $('asLog').innerHTML = '';
+  asLog(h('div', { class: 'as-empty' },
+    h('p', {}, 'The assistant follows the impact-pathway-interview skill. It sees the pathway in the editor and can add, change and link entries directly. Every change can be undone (Ctrl/Cmd+Z).'),
+    asst.settings.apiKey ? h('p', {}, 'Pick a starter below or just write.') : h('p', {}, h('strong', {}, 'Add your Anthropic API key in the settings (⚙) to start.'))));
+}
+
+const QUICK = [
+  ['Interview me', 'I want to describe the impact of my service or activity. Please interview me (Flow B) and fill in the pathway as we go. If the editor already contains a pathway, start from it.'],
+  ['From impact to service', 'I know what impact I want to achieve, but not which service or activity gets me there. Please help me work backwards (Flow A).'],
+  ['Review this pathway', 'Please review the current pathway: check it against the schema, look for the common mix-ups (outputs written as indicators, outcomes that are only access or use, entries that mix two changes, indicator vs evidence) and missing links. List the most important problems first; do not change anything yet.'],
+  ['Indicators for selection', 'Suggest indicators and evidence for the selected entry. Take suggestions from similar examples first and say where they come from. Ask me before adding them.'],
+];
+function renderQuick() {
+  const host = $('asQuick');
+  host.innerHTML = '';
+  for (const [label, text] of QUICK) host.append(h('button', { type: 'button', onclick: () => sendUser(text) }, label));
+}
+
+function editorStateBlock() {
+  const y = toYaml();
+  const sel = state.sel && state.sel.kind === 'node' && findNode(state.sel.id) ? `${state.sel.id} (${findNode(state.sel.id).stage})` : 'none';
+  const body = y === asst.lastSentYaml ? '<pathway_yaml>unchanged since your last turn</pathway_yaml>' : `<pathway_yaml>\n${y}</pathway_yaml>`;
+  asst.lastSentYaml = y;
+  return `<editor_state>\n<selected_entry>${sel}</selected_entry>\n${body}\n</editor_state>`;
+}
+
+async function loadSdk() {
+  if (!asst.Anthropic) asst.Anthropic = (await import(SDK_URL)).default;
+  return asst.Anthropic;
+}
+
+async function sendUser(text) {
+  text = (text || '').trim();
+  if (!text || asst.busy) return;
+  if (!asst.settings.apiKey) { $('asSettings').hidden = false; toast('Add your Anthropic API key first'); return; }
+  if (!asst.messages.length) $('asLog').innerHTML = '';
+  $('asInput').value = '';
+  asLog(h('div', { class: 'msg user' }, text));
+  const turnStart = asst.messages.length;
+  asst.messages.push({ role: 'user', content: [{ type: 'text', text: editorStateBlock() }, { type: 'text', text }] });
+  setBusy(true);
+  let snapshotTaken = false;
+  try {
+    const Anthropic = await loadSdk();
+    const client = new Anthropic({ apiKey: asst.settings.apiKey, dangerouslyAllowBrowser: true });
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const params = {
+        model: asst.settings.model,
+        max_tokens: 64000,
+        system: systemPrompt(),
+        tools: TOOLS,
+        messages: asst.messages,
+        output_config: { effort: asst.settings.effort },
+        cache_control: { type: 'ephemeral' },
+      };
+      if (FALLBACK_MODELS.has(params.model)) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
+      const stream = client.beta.messages.stream(params);
+      asst.stream = stream;
+      let bubble = null, textBuf = '';
+      for await (const ev of stream) {
+        if (ev.type === 'content_block_start' && ev.content_block.type === 'text') { bubble = asLog(h('div', { class: 'msg assistant' })); textBuf = ''; }
+        else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta' && bubble) {
+          textBuf += ev.delta.text;
+          bubble.innerHTML = renderMarkdown(textBuf);
+          $('asLog').scrollTop = $('asLog').scrollHeight;
+        }
+      }
+      const msg = await stream.finalMessage();
+      asst.stream = null;
+      asst.messages.push({ role: 'assistant', content: msg.content });
+
+      if (msg.stop_reason === 'refusal') { asLog(h('div', { class: 'msg note' }, 'The model declined to continue this request.')); break; }
+      if (msg.stop_reason === 'max_tokens') { asLog(h('div', { class: 'msg note' }, 'The reply hit the output limit and was cut off.')); }
+      if (msg.stop_reason === 'pause_turn') continue;
+      if (msg.stop_reason !== 'tool_use') break;
+
+      const results = [];
+      let changed = false;
+      for (const b of msg.content.filter(b => b.type === 'tool_use')) {
+        const ro = READ_ONLY_TOOLS.has(b.name);
+        if (!ro && !snapshotTaken) { checkpoint(); snapshotTaken = true; }
+        try {
+          const out = runTool(b.name, b.input);
+          if (!ro) changed = true;
+          results.push({ type: 'tool_result', tool_use_id: b.id, content: String(out) });
+          asLog(h('div', { class: 'msg tool' }, `⚙ ${b.name}${toolLabel(b.input)} → ${String(out).split('\n')[0].slice(0, 90)}`));
+        } catch (e) {
+          results.push({ type: 'tool_result', tool_use_id: b.id, content: 'Error: ' + e.message, is_error: true });
+          asLog(h('div', { class: 'msg tool err' }, `⚙ ${b.name}${toolLabel(b.input)} → ${e.message}`));
+        }
+      }
+      if (changed) { emitChange({ full: true, fromAssistant: true }); asst.lastSentYaml = null; }
+      asst.messages.push({ role: 'user', content: results });
+      if (round === MAX_TOOL_ROUNDS - 1) asLog(h('div', { class: 'msg note' }, 'Stopped after many tool calls in one turn. Send a message to continue.'));
+    }
+  } catch (e) {
+    asst.stream = null;
+    reportError(e);
+    // Drop the unfinished turn from the API history so the conversation stays well-formed.
+    asst.messages.length = turnStart;
+    asst.lastSentYaml = null;
+    if (snapshotTaken) asLog(h('div', { class: 'msg note' }, 'Changes the assistant made before the interruption are kept; use Undo to revert them.'));
+  } finally {
+    setBusy(false);
+  }
+}
+function toolLabel(input) {
+  if (!input) return '';
+  const k = input.id || input.entry_id || (input.from && `${input.from}→${input.to}`) || input.stage || input.section || input.name;
+  return k ? ` ${k}` : '';
+}
+function reportError(e) {
+  const A = asst.Anthropic;
+  let msg;
+  if (!A) msg = `Could not load the Anthropic SDK from ${SDK_URL}. Are you online? (${e.message})`;
+  else if (e instanceof A.APIUserAbortError) msg = 'Stopped.';
+  else if (e instanceof A.AuthenticationError) msg = 'The API key was rejected (401). Check it in the settings.';
+  else if (e instanceof A.PermissionDeniedError) msg = `Permission denied (403): ${e.message}`;
+  else if (e instanceof A.NotFoundError) msg = `Model or endpoint not found (404). Check the model id. ${e.message}`;
+  else if (e instanceof A.RateLimitError) msg = 'Rate limit reached (429). Wait a moment and try again.';
+  else if (e instanceof A.BadRequestError) msg = `Bad request (400): ${e.message}`;
+  else if (e instanceof A.APIConnectionError) msg = `Could not reach the API: ${e.message}`;
+  else if (e instanceof A.APIError) msg = `API error ${e.status ?? ''}: ${e.message}`;
+  else msg = `Error: ${e.message}`;
+  asLog(h('div', { class: 'msg tool err' }, msg));
+}
+function setBusy(b) {
+  asst.busy = b;
+  $('asSend').disabled = b;
+  $('asStop').hidden = !b;
+  $('asStatus').textContent = b ? 'working…' : '';
+}
+
+function initAssistant() {
+  renderAsSettings();
+  $('asSettings').hidden = !!asst.settings.apiKey;
+  renderQuick();
+  renderAsEmpty();
+  $('asSettingsBtn').addEventListener('click', () => ($('asSettings').hidden = !$('asSettings').hidden));
+  $('asNew').addEventListener('click', () => { if (asst.busy) return; asst.messages = []; asst.lastSentYaml = null; renderAsEmpty(); });
+  $('asStop').addEventListener('click', () => { if (asst.stream) asst.stream.abort(); });
+  $('asForm').addEventListener('submit', e => { e.preventDefault(); sendUser($('asInput').value); });
+  $('asInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendUser($('asInput').value); } });
+}
+
+// ---------- main: wiring ----------
+function toast(msg, ms = 2600) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+onChange(info => {
+  try { localStorage.setItem('ipe.doc', JSON.stringify(doc)); } catch (e) { /* storage full or disabled */ }
+  document.getElementById('docTitle').textContent = doc.service_activity_metadata.title ? '· ' + doc.service_activity_metadata.title : '';
+  if (state.sel && state.sel.kind === 'node' && !findNode(state.sel.id)) state.sel = null;
+  drawGraph();
+  updateBadge();
+  if (!info.keepInspector || state.tab === 'check' || state.tab === 'yaml') renderTab();
+});
+
+function loadText(text, label) {
+  try {
+    const { d, notes } = parseYaml(text);
+    state.sel = null;
+    replaceDoc(d);
+    setTab('overview');
+    zoomFit();
+    toast(`Loaded ${label}` + (notes.length ? ` · added missing ids: ${notes.join(', ')}` : ''));
+  } catch (e) {
+    toast('Could not read YAML: ' + e.message, 5000);
+  }
+}
+function openFile(file) {
+  const r = new FileReader();
+  r.onload = () => loadText(r.result, file.name);
+  r.readAsText(file);
+}
+function saveYaml() {
+  const errs = validate().filter(x => x.level === 'error').length;
+  download(baseName() + '.yaml', toYaml(), 'text/yaml');
+  if (errs) toast(`Saved. Note: ${errs} schema error${errs > 1 ? 's' : ''} remain (see Check).`, 4000);
+}
+
+function initToolbar() {
+  const actions = {
+    new: () => { if (confirm('Start an empty pathway? (The current one can be restored with Undo.)')) { state.sel = null; replaceDoc(emptyDoc()); setTab('overview'); } },
+    open: () => document.getElementById('fileInput').click(),
+    save: saveYaml,
+    png: () => exportPng(),
+    svg: exportSvg,
+    undo, redo,
+    arrange: () => { mutate(() => ops.arrange()); toast('Entries reordered to reduce crossings'); },
+    zoomin: () => setZoom(view.zoom * 1.15),
+    zoomout: () => setZoom(view.zoom / 1.15),
+    zoomfit: zoomFit,
+    check: () => setTab('check'),
+    assistant: () => {
+      const a = document.getElementById('assistant');
+      a.hidden = !a.hidden;
+      document.getElementById('assistantToggle').classList.toggle('on', !a.hidden);
+      localStorage.setItem('ipe.assistantOpen', a.hidden ? '0' : '1');
+      if (!a.hidden) document.getElementById('asInput').focus();
+    },
+  };
+  document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => actions[b.dataset.act]()));
+  document.getElementById('fileInput').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ''; });
+  const ex = document.getElementById('exampleSelect');
+  for (const name of Object.keys(DATA.examples)) ex.append(h('option', { value: name }, name));
+  ex.addEventListener('change', () => { if (ex.value) loadText(DATA.examples[ex.value], ex.value); ex.value = ''; });
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  if (localStorage.getItem('ipe.assistantOpen') === '1') actions.assistant();
+
+  // drag & drop a YAML file anywhere
+  window.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragover'); });
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragover'); });
+  window.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+
+  window.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveYaml(); return; }
+    if (typing) return;
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { if (state.sel && state.sel.kind !== 'meta') { e.preventDefault(); deleteSelected(); } }
+    if (e.key === 'Escape') select(null);
+  });
+}
+
+function boot() {
+  initToolbar();
+  initGraphEvents();
+  initAssistant();
+  let restored = false;
+  const saved = localStorage.getItem('ipe.doc');
+  if (saved) {
+    try { const d = JSON.parse(saved); normalizeDoc(d); doc = d; restored = true; } catch (e) { /* ignore broken autosave */ }
+  }
+  if (!restored) { const first = Object.keys(DATA.examples).find(k => k.includes('summer')) || Object.keys(DATA.examples)[0]; const { d } = parseYaml(DATA.examples[first]); doc = d; }
+  emitChange({ full: true });
+  setTab('overview');
+  requestAnimationFrame(zoomFit);
+  if (restored) toast('Restored your last pathway from this browser');
+}
+// handle for the browser console and for tests
+window.IPE = { get doc() { return doc; }, ops, mutate, validate, toYaml, parseYaml, loadText, runTool, renderMarkdown, renderSvg, computeLayout, select, undo, redo, addNodeUI, exportPng, exportSvg };
+boot();
+
+})();
+</script>
+</body>
+</html>
