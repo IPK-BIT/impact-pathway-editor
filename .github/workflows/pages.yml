@@ -1,0 +1,52 @@
+# Publishes the HTML file of the latest GitHub release as the GitHub Pages site
+# (https://<owner>.github.io/<repo>/).
+#
+# Runs automatically after each release (called from release.yml) and can be started
+# by hand under Actions → "Publish to GitHub Pages" → "Run workflow", e.g. after
+# enabling Pages for the first time.
+#
+# One-time setup (see README → Releasing):
+#   1. Settings → Pages → Build and deployment → Source: "GitHub Actions".
+#   2. Settings → Environments → github-pages → Deployment branches and tags:
+#      add a tag rule "v*", because the release run starts from a tag.
+name: Publish to GitHub Pages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Without a tag, gh uses the release marked "Latest" (never a pre-release).
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "Publishing $tag"
+          mkdir site
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern impact-pathway-editor.html --dir site
+          mv site/impact-pathway-editor.html site/index.html
+          echo "### Published $tag to GitHub Pages" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -41,7 +41,7 @@ let doc = null;
 
 function emptyDoc() {
   return {
-    service_activity_metadata: { title: 'New pathway', language: 'en' },
+    service_activity_metadata: { title: 'New pathway', id: 'new-pathway', language: 'en' },
     assessment_context: {},
     pathway: { inputs: [], activities: [], outputs: [], outcomes: [], impacts: [] },
   };
@@ -53,6 +53,7 @@ function normalizeDoc(d) {
   d.assessment_context = d.assessment_context || {};
   d.pathway = d.pathway || {};
   const notes = [];
+  if (!d.service_activity_metadata.id && d.service_activity_metadata.title) d.service_activity_metadata.id = slugify(d.service_activity_metadata.title);
   for (const st of STAGES) {
     if (!Array.isArray(d.pathway[st])) d.pathway[st] = d.pathway[st] ? [d.pathway[st]] : [];
     d.pathway[st] = d.pathway[st].filter(n => n && typeof n === 'object');
@@ -85,6 +86,13 @@ function findNode(id, d = doc) {
   }
   return null;
 }
+function slugify(t) {
+  return String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pathway';
+}
+// The entry id follows the title until someone gives the file a different id.
+function syncMetaId(meta, oldTitle) {
+  if (!meta.id || meta.id === slugify(oldTitle)) meta.id = slugify(meta.title);
+}
 function setKey(obj, key, val) {
   const empty = val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0);
   if (empty) delete obj[key]; else obj[key] = val;
@@ -93,7 +101,8 @@ function setKey(obj, key, val) {
 // ---------- model operations (used by the UI and by the assistant tools) ----------
 const ops = {
   addNode(stage, fields = {}) {
-    const n = { id: fields.id && !allIds().has(fields.id) ? String(fields.id) : nextId(stage) };
+    // ids are always assigned by the editor
+    const n = { id: nextId(stage) };
     for (const [k, v] of Object.entries(fields)) if (k !== 'id') setKey(n, k, v);
     if (!n.description) n.description = '';
     doc.pathway[stage].push(n);
@@ -106,17 +115,6 @@ const ops = {
     for (const st of STAGES) for (const n of doc.pathway[st]) {
       if (n.contributes_to) setKey(n, 'contributes_to', n.contributes_to.filter(t => t !== id));
     }
-  },
-  renameId(oldId, newId) {
-    newId = String(newId).trim().replace(/\s+/g, '-');
-    if (!newId || newId === oldId) return oldId;
-    if (allIds().has(newId)) throw new Error(`id ${newId} is already used`);
-    const f = findNode(oldId);
-    f.node.id = newId;
-    for (const st of STAGES) for (const n of doc.pathway[st]) {
-      if (n.contributes_to) n.contributes_to = n.contributes_to.map(t => (t === oldId ? newId : t));
-    }
-    return newId;
   },
   link(from, to) {
     const a = findNode(from), b = findNode(to);

@@ -10,7 +10,7 @@
 </head>
 <body>
 <header id="topbar">
-  <div class="brand">Impact Pathway Editor <span id="docTitle" class="doc-title"></span></div>
+  <div class="brand">Impact Pathway Editor <span id="appVersion" class="app-version"></span> <span id="docTitle" class="doc-title"></span></div>
   <div class="tb-group">
     <button data-act="new" title="Start an empty pathway">New</button>
     <button data-act="open" title="Open a YAML file (or drop it on the window)">Open…</button>
@@ -38,6 +38,7 @@
 <main id="layout">
   <section id="canvasWrap">
     <div id="canvas"></div>
+    <div id="tip" hidden></div>
     <div id="canvasHelp">Click an entry to edit it · drag the ● handle onto an entry in the next column to link · drag entries up/down to reorder · Delete removes the selection</div>
   </section>
   <aside id="inspector">

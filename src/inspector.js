@@ -119,7 +119,7 @@ function renderNodeForm(host, stage, n) {
   const idx = arr.indexOf(n);
   host.append(h('div', { class: 'ins-head' },
     h('span', { class: 'stage-pill', style: `background:${c.fill};color:${c.text ? '#fff' : c.head};border:1px solid ${c.stroke}` }, STAGE_SINGULAR[stage]),
-    h('code', {}, n.id),
+    h('code', { class: 'muted', title: 'Assigned automatically' }, n.id),
     h('div', { class: 'actions' },
       h('button', { title: 'Move up', disabled: idx === 0, onclick: () => mutate(() => ops.move(n.id, idx - 1)) }, '↑'),
       h('button', { title: 'Move down', disabled: idx === arr.length - 1, onclick: () => mutate(() => ops.move(n.id, idx + 1)) }, '↓'),
@@ -127,22 +127,16 @@ function renderNodeForm(host, stage, n) {
 
   host.append(field('Description', textInput(n, 'description', uid, { multiline: true }), fieldHelp(sec, 'description'), true));
 
-  const idInp = h('input', { type: 'text', value: n.id });
-  idInp.addEventListener('change', () => {
-    try { const nid = mutate(() => ops.renameId(n.id, idInp.value)); state.sel = { kind: 'node', id: nid }; renderSelection(); }
-    catch (e) { toast(e.message); idInp.value = n.id; }
-  });
-  const fieldsRow = [];
   for (const k of STAGE_FIELDS[stage]) {
-    if (k === 'output_kinds') fieldsRow.push(field('Output kinds', chipList(n, k, uid, L.output_kinds), fieldHelp(sec, k), true));
-    else fieldsRow.push(field(k.replace(/_/g, ' '), selectInput(n, k, uid, L[NODE_ENUMS[k]]), fieldHelp(sec, k), isRequired(sec, k)));
+    if (k === 'output_kinds') host.append(field('Output kinds', chipList(n, k, uid, L.output_kinds), fieldHelp(sec, k), true));
+    else host.append(field(k.replace(/_/g, ' '), selectInput(n, k, uid, L[NODE_ENUMS[k]]), fieldHelp(sec, k), isRequired(sec, k)));
   }
-  host.append(...fieldsRow);
-  host.append(field('id', idInp, 'Used for links. Renaming updates all links.'));
 
-  // links
-  if (PREV[stage]) host.append(linkList('Receives from', PREV[stage], n, 'in'));
-  if (NEXT[stage]) host.append(linkList('Contributes to', NEXT[stage], n, 'out'));
+  // links are edited in the graph; here they are only listed
+  host.append(h('h3', { class: 'sec' }, 'Links'));
+  if (PREV[stage]) host.append(linkSummary('Receives from', doc.pathway[PREV[stage]].filter(o => (o.contributes_to || []).includes(n.id))));
+  if (NEXT[stage]) host.append(linkSummary('Contributes to', (n.contributes_to || []).map(t => findNode(t) ? findNode(t).node : { id: t, missing: true }), n));
+  host.append(h('p', { class: 'help' }, 'To add a link, drag the ● handle on the right edge of an entry onto an entry in the next column. To remove one, click the link and press Delete, or drag onto the linked entry again.'));
 
   if (stage !== 'inputs') {
     // indicators
@@ -170,24 +164,19 @@ function renderNodeForm(host, stage, n) {
 }
 let openLast = null;
 
-function linkList(title, otherStage, n, dir) {
-  const box = h('div', { class: 'linklist' });
-  const others = doc.pathway[otherStage];
-  if (!others.length) box.append(h('div', { class: 'empty-note', style: 'padding:6px 8px' }, `No ${otherStage} yet.`));
-  for (const o of others) {
-    const on = dir === 'out' ? (n.contributes_to || []).includes(o.id) : (o.contributes_to || []).includes(n.id);
-    const cb = h('input', { type: 'checkbox', checked: on });
-    cb.addEventListener('change', () => {
-      const [a, b] = dir === 'out' ? [n.id, o.id] : [o.id, n.id];
-      mutate(() => (cb.checked ? ops.link(a, b) : ops.unlink(a, b)), { keepInspector: true });
-    });
-    box.append(h('label', {}, cb, h('span', {}, h('code', {}, o.id), ' ', trunc(o.description, 70))));
+function linkSummary(title, nodes, owner) {
+  const box = h('div', { class: 'linksum' }, h('span', { class: 'muted' }, title + ': '));
+  if (!nodes.length) box.append(h('span', { class: 'empty-note' }, 'none'));
+  for (const o of nodes) {
+    if (o.missing) {
+      // a link to an id that does not exist cannot be fixed in the graph, so offer removal here
+      box.append(h('span', { class: 'linkchip bad', title: 'This id does not exist in the next column' }, `unknown ${o.id}`,
+        h('button', { title: 'remove', onclick: () => mutate(() => ops.unlink(owner.id, o.id)) }, '×')));
+    } else {
+      box.append(h('a', { class: 'linkchip', href: '#', title: o.description || '', onclick: e => { e.preventDefault(); select({ kind: 'node', id: o.id }, { scroll: true }); } }, trunc(o.description || o.id, 38)));
+    }
   }
-  // dangling references
-  if (dir === 'out') for (const t of n.contributes_to || []) if (!others.some(o => o.id === t)) {
-    box.append(h('label', { style: 'color:var(--err)' }, h('button', { onclick: () => { mutate(() => ops.unlink(n.id, t)); renderSelection(); } }, '×'), ` unknown id ${t}`));
-  }
-  return h('div', {}, h('h3', { class: 'sec' }, title + ` (${otherStage})`), box);
+  return box;
 }
 
 function indicatorCard(n, ind, i, uid) {
@@ -252,7 +241,10 @@ function renderOverview() {
   const m = doc.service_activity_metadata, c = doc.assessment_context;
   const sm = 'service_activity_metadata', sc = 'assessment_context';
   host.append(h('h3', { class: 'sec' }, 'Service or activity'));
-  host.append(field('Title', textInput(m, 'title', 'meta'), fieldHelp(sm, 'title'), true));
+  const titleInp = h('input', { type: 'text', value: m.title ?? '' });
+  const idShow = h('code', {}, m.id || '');
+  titleInp.addEventListener('input', () => mutate(() => { const old = m.title; setKey(m, 'title', titleInp.value); syncMetaId(m, old); idShow.textContent = m.id; }, { key: 'meta.title', keepInspector: true }));
+  host.append(field('Title', titleInp, fieldHelp(sm, 'title'), true));
   const catSel = selectInput(m, 'category', 'meta', L.category);
   catSel.addEventListener('change', () => renderOverview());
   const types = Object.keys(TYPES).filter(t => !m.category || TYPES[t].category === m.category);
@@ -264,7 +256,7 @@ function renderOverview() {
   host.append(field('Description', textInput(m, 'description', 'meta', { multiline: true }), fieldHelp(sm, 'description'), true));
   host.append(field('Target audience', textInput(m, 'target_audience', 'meta'), fieldHelp(sm, 'target_audience'), true));
   host.append(h('div', { class: 'row2' },
-    field('id', textInput(m, 'id', 'meta', { placeholder: 'no spaces' }), null, true),
+    field('id', h('div', { style: 'padding:6px 0' }, idShow), 'Assigned automatically from the title.'),
     field('Language', textInput(m, 'language', 'meta', { placeholder: 'en' }), null, true)));
   host.append(field('License (of this entry)', textInput(m, 'license', 'meta', { placeholder: 'e.g. CC-BY-4.0' }), fieldHelp(sm, 'license')));
 

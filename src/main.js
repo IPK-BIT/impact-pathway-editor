@@ -86,6 +86,7 @@ function initToolbar() {
 }
 
 function boot() {
+  document.getElementById('appVersion').textContent = DATA.version || '';
   initToolbar();
   initGraphEvents();
   initAssistant();

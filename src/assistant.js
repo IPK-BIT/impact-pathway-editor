@@ -1,32 +1,82 @@
-// ---------- assistant: Claude chat with tools that edit the pathway ----------
-// The Anthropic TypeScript SDK is loaded on demand from a CDN, so the editor itself works offline.
+// ---------- assistant: LLM chat with tools that edit the pathway ----------
+// Two kinds of provider:
+//  - Anthropic (Claude) through the official TypeScript SDK, loaded on demand from a CDN
+//  - any OpenAI-compatible chat completions server (GWDG Academic Cloud, Ollama, LM Studio, ...) through fetch
+// The editor itself works offline; only the assistant needs a connection.
 const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.18.0';
-const MODELS = [
-  ['claude-opus-5-5', 'Claude Opus 5.5'],
-  ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
-  ['claude-haiku-5-5', 'Claude Haiku 5.5'],
-];
-// models that accept the server-side refusal fallback
-const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5']);
 const MAX_TOOL_ROUNDS = 25;
+// Claude models that accept the server-side refusal fallback
+const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5']);
+
+const PROVIDERS = {
+  anthropic: {
+    label: 'Anthropic (Claude)', kind: 'anthropic', needsKey: true, keyHint: 'sk-ant-…',
+    defaultModel: 'claude-opus-5-5',
+    models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+    note: 'Sent directly from this page to api.anthropic.com. Get a key in the Claude Console (platform.claude.com → API keys).',
+  },
+  gwdg: {
+    label: 'GWDG Academic Cloud (Chat AI)', kind: 'openai', needsKey: true, keyHint: 'API key from the SAIA dashboard',
+    baseUrl: 'https://chat-ai.academiccloud.de/v1',
+    defaultModel: 'qwen3-30b-a3b-instruct-2507',
+    models: ['qwen3-30b-a3b-instruct-2507', 'qwen3.5-397b-a17b', 'qwen3.6-35b-a3b', 'qwen3.8-27b', 'glm-5.3-flash', 'deepseek-v4-flash-0731', 'gemma-4-31b-it', 'eurollm-22b-instruct-2512', 'meta-llama-3.1-8b-instruct'],
+    note: 'Open-weight models hosted by GWDG in Germany. API access is arranged through your institution; create a personal API key in the SAIA dashboard. Click ↻ to load the models your key can use. Free accounts have low rate limits.',
+  },
+  ollama: {
+    label: 'Ollama (local)', kind: 'openai', needsKey: false,
+    baseUrl: 'http://localhost:11434/v1', defaultModel: 'qwen3',
+    models: [],
+    note: 'Runs on your own computer; nothing leaves it. Ollama must allow requests from this page: start it with OLLAMA_ORIGINS="*" (e.g. `OLLAMA_ORIGINS="*" ollama serve`). Use a model with tool support, e.g. qwen3 or llama3.1; small models make more mistakes.',
+  },
+  lmstudio: {
+    label: 'LM Studio (local)', kind: 'openai', needsKey: false,
+    baseUrl: 'http://localhost:1234/v1', defaultModel: '',
+    models: [],
+    note: 'Runs on your own computer. In LM Studio, start the local server and turn on “Enable CORS”. Click ↻ to list the loaded models.',
+  },
+  custom: {
+    label: 'Other OpenAI-compatible server', kind: 'openai', needsKey: false, keyHint: 'optional',
+    baseUrl: '', defaultModel: '', models: [],
+    note: 'Any server with an OpenAI-compatible /chat/completions endpoint (vLLM, llama.cpp server, institutional gateways…). It must allow cross-origin (CORS) requests from browsers.',
+  },
+};
 
 const asst = {
-  settings: Object.assign({ model: 'claude-opus-5-5', effort: 'medium', remember: false, apiKey: '' }, JSON.parse(localStorage.getItem('ipe.assistant') || '{}')),
-  messages: [],      // API conversation
+  settings: loadAsstSettings(),
+  messages: [],        // conversation in the native format of convProvider
+  convProvider: null,
   lastSentYaml: null,
   busy: false,
-  stream: null,
+  abort: null,
   Anthropic: null,
 };
-if (!asst.settings.apiKey) asst.settings.apiKey = sessionStorage.getItem('ipe.key') || '';
 
+function loadAsstSettings() {
+  const raw = JSON.parse(localStorage.getItem('ipe.assistant') || '{}');
+  const s = { provider: 'anthropic', effort: 'medium', remember: false, tools: true, byProvider: {}, ...raw };
+  if (!raw.byProvider && (raw.apiKey || raw.model)) s.byProvider.anthropic = { apiKey: raw.apiKey || '', model: raw.model }; // old format
+  delete s.apiKey; delete s.model;
+  const sessionKeys = JSON.parse(sessionStorage.getItem('ipe.keys') || '{}');
+  for (const p of Object.keys(PROVIDERS)) {
+    const c = (s.byProvider[p] = s.byProvider[p] || {});
+    if (!c.apiKey && sessionKeys[p]) c.apiKey = sessionKeys[p];
+    if (!c.model) c.model = PROVIDERS[p].defaultModel;
+    if (c.baseUrl == null) c.baseUrl = PROVIDERS[p].baseUrl || '';
+  }
+  return s;
+}
 function saveAsstSettings() {
-  const s = { ...asst.settings };
-  if (!s.remember) { sessionStorage.setItem('ipe.key', s.apiKey || ''); delete s.apiKey; }
+  const s = JSON.parse(JSON.stringify(asst.settings));
+  const keys = {};
+  for (const [p, c] of Object.entries(s.byProvider)) { keys[p] = c.apiKey || ''; if (!s.remember) delete c.apiKey; }
+  sessionStorage.setItem('ipe.keys', JSON.stringify(keys));
   localStorage.setItem('ipe.assistant', JSON.stringify(s));
 }
+const cfg = () => asst.settings.byProvider[asst.settings.provider];
+const prov = () => PROVIDERS[asst.settings.provider];
+function isReady() { return !!(cfg().model && (!prov().needsKey || cfg().apiKey) && (prov().kind === 'anthropic' || cfg().baseUrl)); }
 
-function systemPrompt() {
+function systemPrompt(toolsOn = true) {
   return [
     DATA.skill_md.replace(/^---[\s\S]*?---\s*/, ''),
     '\n\n# references/schema.md\n\n' + DATA.schema_md,
@@ -41,7 +91,11 @@ The person works in a browser-based graph editor that shows the pathway as five 
 - Ask before you delete entries the person wrote, or before you replace the whole pathway, unless they asked for it.
 - After a series of changes, run \`validate_pathway\` and fix what it reports or tell the person what still needs their input.
 - Keep chat replies short: the graph shows the content, so summarise what you changed in a sentence or two and then ask the next question. One question at a time.
-- Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".`,
+- Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".
+- Ids are assigned by the editor. Do not invent or change ids; use the ids that the tools return.`,
+    toolsOn ? '' : `\n\n# No editing tools in this session
+
+Tool calling is switched off, so you cannot change the pathway yourself and none of the tools named above are available. Suggest each change in the chat in plain words, so the person can make it in the graph. For bigger changes, you may give a YAML snippet that they can paste into the YAML tab.`,
   ].join('');
 }
 
@@ -59,7 +113,7 @@ const TOOLS = [
       contributes_to: { type: 'array', items: { type: 'string' } },
       receives_from: { type: 'array', items: { type: 'string' } },
     }, required: ['stage', 'description'] } },
-  { name: 'update_entry', description: 'Change fields of an existing entry. Only the given fields change; null removes a field. indicators, evidence, output_kinds and contributes_to are replaced as a whole list. Setting id renames the entry and updates all links.',
+  { name: 'update_entry', description: 'Change fields of an existing entry. Only the given fields change; null removes a field. indicators, evidence, output_kinds and contributes_to are replaced as a whole list. Ids are assigned by the editor and cannot be changed.',
     input_schema: { type: 'object', properties: { id: { type: 'string' }, fields: OBJ }, required: ['id', 'fields'] } },
   { name: 'delete_entry', description: 'Delete an entry and all links to it.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'link', description: 'Link an entry to an entry in the next stage (adds `to` to contributes_to of `from`).', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } },
@@ -117,7 +171,9 @@ function runTool(name, input) {
         for (const k of ['purpose', 'stakeholders']) for (const v of fields[k] || []) if (!L[k].includes(v)) throw new Error(`${k} value ${v} must be one of ${L[k].join(', ')}`);
         if (fields.timing != null && !L.timing.includes(fields.timing)) throw new Error(`timing must be one of ${L.timing.join(', ')}`);
       }
-      applyFields(target, fields);
+      const oldTitle = target.title;
+      applyFields(target, fields, ['id']);
+      if (section === 'service_activity_metadata') syncMetaId(target, oldTitle);
       return `ok; ${summarizeIssues()}`;
     },
     add_entry: ({ stage, description, fields = {}, contributes_to = [], receives_from = [] }) => {
@@ -136,9 +192,7 @@ function runTool(name, input) {
       checkEnums(fields);
       if (fields.contributes_to) for (const t of fields.contributes_to) { const b = findNode(t); if (!b || b.stage !== NEXT[f.stage]) throw new Error(`contributes_to ${t} is not an id in ${NEXT[f.stage] || '(none: impacts are the last stage)'}`); }
       applyFields(f.node, fields, ['id']);
-      let nid = id;
-      if (fields.id && fields.id !== id) nid = ops.renameId(id, fields.id);
-      return `updated ${nid}; ${summarizeIssues()}`;
+      return `updated ${id}${'id' in fields ? ' (ids are assigned by the editor and cannot be changed)' : ''}; ${summarizeIssues()}`;
     },
     delete_entry: ({ id }) => { ops.deleteNode(id); if (state.sel && state.sel.id === id) state.sel = null; return `deleted ${id}; ${summarizeIssues()}`; },
     link: ({ from, to }) => { ops.link(from, to); return `linked ${from} → ${to}`; },
@@ -208,33 +262,68 @@ function renderMarkdown(src) {
 function renderAsSettings() {
   const host = $('asSettings');
   host.innerHTML = '';
-  const s = asst.settings;
-  const key = h('input', { type: 'password', value: s.apiKey, placeholder: 'sk-ant-…', autocomplete: 'off' });
-  key.addEventListener('change', () => { s.apiKey = key.value.trim(); saveAsstSettings(); renderAsEmpty(); });
+  const s = asst.settings, p = prov(), c = cfg();
+  const provSel = h('select', { class: 'full' }, Object.entries(PROVIDERS).map(([k, v]) => opt(k, v.label, s.provider)));
+  provSel.addEventListener('change', () => { s.provider = provSel.value; saveAsstSettings(); renderAsSettings(); renderAsEmpty(); });
+  host.append(field('Provider', provSel));
+
+  if (p.kind === 'openai') {
+    const url = h('input', { type: 'text', value: c.baseUrl, placeholder: 'https://…/v1' });
+    url.addEventListener('change', () => { c.baseUrl = url.value.trim().replace(/\/+$/, ''); saveAsstSettings(); });
+    host.append(field('Base URL', url));
+  }
+  const key = h('input', { type: 'password', value: c.apiKey || '', placeholder: p.keyHint || (p.needsKey ? '' : 'not needed'), autocomplete: 'off' });
+  key.addEventListener('change', () => { c.apiKey = key.value.trim(); saveAsstSettings(); renderAsEmpty(); });
+  if (p.needsKey || p.keyHint) host.append(field('API key', key));
+
+  const list = 'ipe-models-' + s.provider;
+  const model = h('input', { type: 'text', value: c.model || '', list, placeholder: 'model id' });
+  const dl = h('datalist', { id: list }, (asst.serverModels && asst.serverModels[s.provider] || p.models).map(m => h('option', { value: m })));
+  model.addEventListener('change', () => { c.model = model.value.trim(); saveAsstSettings(); renderAsEmpty(); });
+  const refresh = p.kind === 'openai' ? h('button', { type: 'button', title: 'Load the model list from the server', onclick: () => loadModelList(refresh) }, '↻') : null;
+  host.append(field('Model', h('div', { style: 'display:flex;gap:4px' }, model, refresh), p.kind === 'openai' ? 'Pick from the list or type a model id.' : null), dl);
+
+  if (p.kind === 'anthropic') {
+    const effort = h('select', { class: 'full' }, ['low', 'medium', 'high', 'xhigh', 'max'].map(v => opt(v, v, s.effort)));
+    effort.addEventListener('change', () => { s.effort = effort.value; saveAsstSettings(); });
+    host.append(field('Effort', effort));
+  }
+  const tools = h('input', { type: 'checkbox', checked: s.tools });
+  tools.addEventListener('change', () => { s.tools = tools.checked; saveAsstSettings(); });
+  host.append(h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center;margin-bottom:6px' }, tools, 'Let the assistant edit the graph (needs a model with tool calling)'));
   const remember = h('input', { type: 'checkbox', checked: s.remember });
   remember.addEventListener('change', () => { s.remember = remember.checked; saveAsstSettings(); });
-  const model = h('select', { class: 'full' }, MODELS.map(([v, l]) => opt(v, l, s.model)));
-  if (!MODELS.some(([v]) => v === s.model)) model.append(opt(s.model, s.model, s.model));
-  model.append(opt('__custom', 'Other model id…'));
-  model.addEventListener('change', () => {
-    if (model.value === '__custom') { const v = prompt('Model id', s.model); if (v) s.model = v.trim(); renderAsSettings(); } else s.model = model.value;
-    saveAsstSettings();
-  });
-  const effort = h('select', { class: 'full' }, ['low', 'medium', 'high', 'xhigh', 'max'].map(v => opt(v, v, s.effort)));
-  effort.addEventListener('change', () => { s.effort = effort.value; saveAsstSettings(); });
-  host.append(
-    field('Anthropic API key', key),
-    h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center;margin:-4px 0 8px' }, remember, 'Remember the key in this browser (localStorage). Otherwise it is kept for this tab only.'),
-    h('div', { class: 'row2' }, field('Model', model), field('Effort', effort)),
-    h('div', { class: 'note' }, 'The key and your pathway are sent directly from this page to api.anthropic.com, nowhere else. Get a key in the Claude Console (platform.claude.com → API keys). Do not enter confidential data you are not allowed to share with Anthropic.'));
+  host.append(h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center' }, remember, 'Remember API keys in this browser (localStorage). Otherwise they are kept for this tab only.'));
+  host.append(h('div', { class: 'note' }, p.note, ' Your pathway is sent along with every message; do not enter data you are not allowed to share with this provider.'));
 }
 
-function renderAsEmpty() {
-  if (asst.messages.length) return;
+async function loadModelList(btn) {
+  const c = cfg();
+  btn.disabled = true;
+  try {
+    const res = await fetch(c.baseUrl + '/models', { headers: c.apiKey ? { Authorization: 'Bearer ' + c.apiKey } : {} });
+    if (!res.ok) throw new HttpError(res.status, await res.text());
+    const j = await res.json();
+    const ids = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean).sort();
+    asst.serverModels = asst.serverModels || {};
+    asst.serverModels[asst.settings.provider] = ids;
+    if (!c.model && ids.length) { c.model = ids[0]; saveAsstSettings(); }
+    renderAsSettings();
+    toast(`${ids.length} models available`);
+  } catch (e) {
+    toast('Could not load models: ' + describeOpenAIError(e), 6000);
+  } finally { btn.disabled = false; }
+}
+
+function renderAsEmpty(force = false) {
+  const log = $('asLog');
+  if (!force && (asst.messages.length || (log.children.length && !log.querySelector('.as-empty')))) return;
   $('asLog').innerHTML = '';
+  const p = prov();
   asLog(h('div', { class: 'as-empty' },
-    h('p', {}, 'The assistant follows the impact-pathway-interview skill. It sees the pathway in the editor and can add, change and link entries directly. Every change can be undone (Ctrl/Cmd+Z).'),
-    asst.settings.apiKey ? h('p', {}, 'Pick a starter below or just write.') : h('p', {}, h('strong', {}, 'Add your Anthropic API key in the settings (⚙) to start.'))));
+    h('p', {}, 'The assistant follows the impact-pathway-interview skill. It sees the pathway in the editor and, if its model supports tool calling, adds, changes and links entries directly. Every change can be undone (Ctrl/Cmd+Z).'),
+    h('p', {}, 'Provider: ', h('strong', {}, p.label), cfg().model ? ` · ${cfg().model}` : ''),
+    isReady() ? h('p', {}, 'Pick a starter below or just write.') : h('p', {}, h('strong', {}, 'Complete the settings (⚙) to start.'))));
 }
 
 const QUICK = [
@@ -257,83 +346,206 @@ function editorStateBlock() {
   return `<editor_state>\n<selected_entry>${sel}</selected_entry>\n${body}\n</editor_state>`;
 }
 
+// ---------- provider adapters ----------
+// Each adapter turns the conversation into one model response:
+//   turn(view) -> { message (native, appended to history), calls: [{id, name, input | parseError}], stop: 'end'|'tool'|'max'|'refusal'|'pause' }
+// and wraps tool results in the native format: toolResults(results) -> [messages]
+class HttpError extends Error { constructor(status, body) { super(body); this.status = status; } }
+
+const anthropicAdapter = {
+  userMessage: (stateText, text) => ({ role: 'user', content: [{ type: 'text', text: stateText }, { type: 'text', text }] }),
+  async turn(view) {
+    const Anthropic = await loadSdk();
+    const client = new Anthropic({ apiKey: cfg().apiKey, dangerouslyAllowBrowser: true });
+    const params = {
+      model: cfg().model,
+      max_tokens: 64000,
+      system: systemPrompt(asst.settings.tools),
+      messages: asst.messages,
+      output_config: { effort: asst.settings.effort },
+      cache_control: { type: 'ephemeral' },
+    };
+    if (asst.settings.tools) params.tools = TOOLS;
+    if (FALLBACK_MODELS.has(params.model)) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
+    const stream = client.beta.messages.stream(params);
+    asst.abort = () => stream.abort();
+    let text = '';
+    for await (const ev of stream) {
+      if (ev.type === 'content_block_start' && ev.content_block.type === 'text') { view.newBubble(); text = ''; }
+      else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') { text += ev.delta.text; view.text(text); }
+    }
+    const msg = await stream.finalMessage();
+    const stop = { end_turn: 'end', tool_use: 'tool', max_tokens: 'max', refusal: 'refusal', pause_turn: 'pause' }[msg.stop_reason] || 'end';
+    return { message: { role: 'assistant', content: msg.content }, stop, calls: msg.content.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, input: b.input })) };
+  },
+  toolResults: rs => [{ role: 'user', content: rs.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: r.content, ...(r.isError ? { is_error: true } : {}) })) }],
+  describeError(e) {
+    const A = asst.Anthropic;
+    if (!A) return `Could not load the Anthropic SDK from ${SDK_URL}. Are you online? (${e.message})`;
+    if (e instanceof A.APIUserAbortError) return 'Stopped.';
+    if (e instanceof A.AuthenticationError) return 'The API key was rejected (401). Check it in the settings.';
+    if (e instanceof A.PermissionDeniedError) return `Permission denied (403): ${e.message}`;
+    if (e instanceof A.NotFoundError) return `Model or endpoint not found (404). Check the model id. ${e.message}`;
+    if (e instanceof A.RateLimitError) return 'Rate limit reached (429). Wait a moment and try again.';
+    if (e instanceof A.BadRequestError) return `Bad request (400): ${e.message}`;
+    if (e instanceof A.APIConnectionError) return `Could not reach the API: ${e.message}`;
+    if (e instanceof A.APIError) return `API error ${e.status ?? ''}: ${e.message}`;
+    return `Error: ${e.message}`;
+  },
+};
+
+const OPENAI_TOOLS = TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+// Reasoning models on some servers put their thinking into the text; do not show or resend it.
+const stripThink = s => s.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/^\s+/, '');
+
+const openaiAdapter = {
+  userMessage: (stateText, text) => ({ role: 'user', content: `${stateText}\n\n${text}` }),
+  async turn(view) {
+    const c = cfg();
+    const ctrl = new AbortController();
+    asst.abort = () => ctrl.abort();
+    const body = { model: c.model, stream: true, messages: [{ role: 'system', content: systemPrompt(asst.settings.tools) }, ...asst.messages] };
+    if (asst.settings.tools) body.tools = OPENAI_TOOLS;
+    const headers = { 'Content-Type': 'application/json' };
+    if (c.apiKey) headers.Authorization = 'Bearer ' + c.apiKey;
+    const res = await fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    if (!res.ok) throw new HttpError(res.status, await res.text());
+    let raw = '', finish = null, started = false;
+    const calls = [];
+    const handle = j => {
+      if (j.error) throw new HttpError(j.error.code || 500, j.error.message || JSON.stringify(j.error));
+      const ch = j.choices && j.choices[0];
+      if (!ch) return;
+      const d = ch.delta || ch.message || {};
+      if (d.content) {
+        raw += d.content;
+        const shown = stripThink(raw);
+        if (shown) { if (!started) { view.newBubble(); started = true; } view.text(shown); }
+      }
+      for (const tc of d.tool_calls || []) {
+        const k = tc.index ?? calls.length;
+        const cl = (calls[k] = calls[k] || { id: '', name: '', args: '' });
+        if (tc.id) cl.id = tc.id;
+        const fn = tc.function || {};
+        if (fn.name) cl.name = !cl.name ? fn.name : fn.name === cl.name ? cl.name : cl.name + fn.name;
+        if (fn.arguments != null) cl.args += typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments);
+      }
+      if (ch.finish_reason) finish = ch.finish_reason;
+    };
+    const ctype = res.headers.get('content-type') || '';
+    if (!ctype.includes('event-stream')) handle(await res.json()); // server ignored stream: true
+    else {
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          let j; try { j = JSON.parse(data); } catch { continue; }
+          handle(j);
+        }
+      }
+    }
+    const content = stripThink(raw);
+    const tcs = calls.filter(Boolean).map((cl, k) => ({ ...cl, id: cl.id || `call_${Date.now()}_${k}` }));
+    const message = { role: 'assistant', content };
+    if (tcs.length) message.tool_calls = tcs.map(cl => ({ id: cl.id, type: 'function', function: { name: cl.name, arguments: cl.args || '{}' } }));
+    const parsed = tcs.map(cl => { try { return { id: cl.id, name: cl.name, input: JSON.parse(cl.args || '{}') }; } catch { return { id: cl.id, name: cl.name, parseError: true }; } });
+    return { message, calls: parsed, stop: tcs.length ? 'tool' : finish === 'length' ? 'max' : 'end' };
+  },
+  toolResults: rs => rs.map(r => ({ role: 'tool', tool_call_id: r.id, content: r.isError ? 'Error: ' + r.content : r.content })),
+  describeError: e => describeOpenAIError(e),
+};
+function describeOpenAIError(e) {
+  const base = cfg().baseUrl;
+  if (e.name === 'AbortError') return 'Stopped.';
+  if (e instanceof HttpError) {
+    let detail = e.message;
+    try { const j = JSON.parse(e.message); detail = (j.error && (j.error.message || j.error)) || j.message || j.detail || e.message; } catch { /* plain text */ }
+    detail = String(typeof detail === 'object' ? JSON.stringify(detail) : detail).slice(0, 300);
+    if (e.status === 401 || e.status === 403) return `The server rejected the API key (${e.status}). ${detail}`;
+    if (e.status === 404) return `Not found (404): check the base URL and the model id. ${detail}`;
+    if (e.status === 429) return `Rate limit reached (429). Wait a moment and try again. ${detail}`;
+    if (e.status === 400 && asst.settings.tools && /tool|function/i.test(detail)) return `This model or server does not seem to support tool calling. Choose another model, or untick “Let the assistant edit the graph” in the settings. (${detail})`;
+    return `Server error ${e.status}: ${detail}`;
+  }
+  if (e instanceof TypeError) return `Could not reach ${base}. Is the server running and does it allow requests from browsers (CORS)? See the note in the settings.`;
+  return `Error: ${e.message}`;
+}
+
 async function loadSdk() {
   if (!asst.Anthropic) asst.Anthropic = (await import(SDK_URL)).default;
   return asst.Anthropic;
 }
 
+// ---------- conversation loop ----------
 async function sendUser(text) {
   text = (text || '').trim();
   if (!text || asst.busy) return;
-  if (!asst.settings.apiKey) { $('asSettings').hidden = false; toast('Add your Anthropic API key first'); return; }
-  if (!asst.messages.length) $('asLog').innerHTML = '';
+  if (!isReady()) { $('asSettings').hidden = false; toast('Complete the assistant settings first'); return; }
+  if (asst.messages.length && asst.convProvider !== asst.settings.provider) {
+    asst.messages = []; asst.lastSentYaml = null;
+    asLog(h('div', { class: 'msg note' }, 'Provider changed, so a new conversation starts here.'));
+  }
+  if (!asst.messages.length && $('asLog').querySelector('.as-empty')) $('asLog').innerHTML = '';
+  asst.convProvider = asst.settings.provider;
+  const ad = prov().kind === 'anthropic' ? anthropicAdapter : openaiAdapter;
   $('asInput').value = '';
   asLog(h('div', { class: 'msg user' }, text));
   const turnStart = asst.messages.length;
-  asst.messages.push({ role: 'user', content: [{ type: 'text', text: editorStateBlock() }, { type: 'text', text }] });
+  asst.messages.push(ad.userMessage(editorStateBlock(), text));
   setBusy(true);
   let snapshotTaken = false;
+  let bubble = null;
+  const view = {
+    newBubble: () => { bubble = asLog(h('div', { class: 'msg assistant' })); },
+    text: t => { if (!bubble) view.newBubble(); bubble.innerHTML = renderMarkdown(t); $('asLog').scrollTop = $('asLog').scrollHeight; },
+  };
   try {
-    const Anthropic = await loadSdk();
-    const client = new Anthropic({ apiKey: asst.settings.apiKey, dangerouslyAllowBrowser: true });
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const params = {
-        model: asst.settings.model,
-        max_tokens: 64000,
-        system: systemPrompt(),
-        tools: TOOLS,
-        messages: asst.messages,
-        output_config: { effort: asst.settings.effort },
-        cache_control: { type: 'ephemeral' },
-      };
-      if (FALLBACK_MODELS.has(params.model)) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
-      const stream = client.beta.messages.stream(params);
-      asst.stream = stream;
-      let bubble = null, textBuf = '';
-      for await (const ev of stream) {
-        if (ev.type === 'content_block_start' && ev.content_block.type === 'text') { bubble = asLog(h('div', { class: 'msg assistant' })); textBuf = ''; }
-        else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta' && bubble) {
-          textBuf += ev.delta.text;
-          bubble.innerHTML = renderMarkdown(textBuf);
-          $('asLog').scrollTop = $('asLog').scrollHeight;
-        }
-      }
-      const msg = await stream.finalMessage();
-      asst.stream = null;
-      asst.messages.push({ role: 'assistant', content: msg.content });
-
-      if (msg.stop_reason === 'refusal') { asLog(h('div', { class: 'msg note' }, 'The model declined to continue this request.')); break; }
-      if (msg.stop_reason === 'max_tokens') { asLog(h('div', { class: 'msg note' }, 'The reply hit the output limit and was cut off.')); }
-      if (msg.stop_reason === 'pause_turn') continue;
-      if (msg.stop_reason !== 'tool_use') break;
+      bubble = null;
+      const r = await ad.turn(view);
+      asst.abort = null;
+      asst.messages.push(r.message);
+      if (r.stop === 'refusal') { asLog(h('div', { class: 'msg note' }, 'The model declined to continue this request.')); break; }
+      if (r.stop === 'max') asLog(h('div', { class: 'msg note' }, 'The reply hit the output limit and was cut off.'));
+      if (r.stop === 'pause') continue;
+      if (!r.calls.length) break;
 
       const results = [];
       let changed = false;
-      for (const b of msg.content.filter(b => b.type === 'tool_use')) {
-        const ro = READ_ONLY_TOOLS.has(b.name);
+      for (const c of r.calls) {
+        const ro = READ_ONLY_TOOLS.has(c.name);
         if (!ro && !snapshotTaken) { checkpoint(); snapshotTaken = true; }
         try {
-          const out = runTool(b.name, b.input);
+          if (c.parseError) throw new Error('the tool arguments were not valid JSON; send them again');
+          const out = String(runTool(c.name, c.input));
           if (!ro) changed = true;
-          results.push({ type: 'tool_result', tool_use_id: b.id, content: String(out) });
-          asLog(h('div', { class: 'msg tool' }, `⚙ ${b.name}${toolLabel(b.input)} → ${String(out).split('\n')[0].slice(0, 90)}`));
+          results.push({ id: c.id, content: out });
+          asLog(h('div', { class: 'msg tool' }, `⚙ ${c.name}${toolLabel(c.input)} → ${out.split('\n')[0].slice(0, 90)}`));
         } catch (e) {
-          results.push({ type: 'tool_result', tool_use_id: b.id, content: 'Error: ' + e.message, is_error: true });
-          asLog(h('div', { class: 'msg tool err' }, `⚙ ${b.name}${toolLabel(b.input)} → ${e.message}`));
+          results.push({ id: c.id, content: e.message, isError: true });
+          asLog(h('div', { class: 'msg tool err' }, `⚙ ${c.name}${toolLabel(c.input)} → ${e.message}`));
         }
       }
       if (changed) { emitChange({ full: true, fromAssistant: true }); asst.lastSentYaml = null; }
-      asst.messages.push({ role: 'user', content: results });
+      asst.messages.push(...ad.toolResults(results));
       if (round === MAX_TOOL_ROUNDS - 1) asLog(h('div', { class: 'msg note' }, 'Stopped after many tool calls in one turn. Send a message to continue.'));
     }
   } catch (e) {
-    asst.stream = null;
-    reportError(e);
-    // Drop the unfinished turn from the API history so the conversation stays well-formed.
+    asLog(h('div', { class: 'msg tool err' }, ad.describeError(e)));
+    // Drop the unfinished turn from the history so the conversation stays well-formed.
     asst.messages.length = turnStart;
     asst.lastSentYaml = null;
     if (snapshotTaken) asLog(h('div', { class: 'msg note' }, 'Changes the assistant made before the interruption are kept; use Undo to revert them.'));
   } finally {
+    asst.abort = null;
     setBusy(false);
   }
 }
@@ -341,21 +553,6 @@ function toolLabel(input) {
   if (!input) return '';
   const k = input.id || input.entry_id || (input.from && `${input.from}→${input.to}`) || input.stage || input.section || input.name;
   return k ? ` ${k}` : '';
-}
-function reportError(e) {
-  const A = asst.Anthropic;
-  let msg;
-  if (!A) msg = `Could not load the Anthropic SDK from ${SDK_URL}. Are you online? (${e.message})`;
-  else if (e instanceof A.APIUserAbortError) msg = 'Stopped.';
-  else if (e instanceof A.AuthenticationError) msg = 'The API key was rejected (401). Check it in the settings.';
-  else if (e instanceof A.PermissionDeniedError) msg = `Permission denied (403): ${e.message}`;
-  else if (e instanceof A.NotFoundError) msg = `Model or endpoint not found (404). Check the model id. ${e.message}`;
-  else if (e instanceof A.RateLimitError) msg = 'Rate limit reached (429). Wait a moment and try again.';
-  else if (e instanceof A.BadRequestError) msg = `Bad request (400): ${e.message}`;
-  else if (e instanceof A.APIConnectionError) msg = `Could not reach the API: ${e.message}`;
-  else if (e instanceof A.APIError) msg = `API error ${e.status ?? ''}: ${e.message}`;
-  else msg = `Error: ${e.message}`;
-  asLog(h('div', { class: 'msg tool err' }, msg));
 }
 function setBusy(b) {
   asst.busy = b;
@@ -366,12 +563,12 @@ function setBusy(b) {
 
 function initAssistant() {
   renderAsSettings();
-  $('asSettings').hidden = !!asst.settings.apiKey;
+  $('asSettings').hidden = isReady();
   renderQuick();
   renderAsEmpty();
   $('asSettingsBtn').addEventListener('click', () => ($('asSettings').hidden = !$('asSettings').hidden));
-  $('asNew').addEventListener('click', () => { if (asst.busy) return; asst.messages = []; asst.lastSentYaml = null; renderAsEmpty(); });
-  $('asStop').addEventListener('click', () => { if (asst.stream) asst.stream.abort(); });
+  $('asNew').addEventListener('click', () => { if (asst.busy) return; asst.messages = []; asst.lastSentYaml = null; renderAsEmpty(true); });
+  $('asStop').addEventListener('click', () => { if (asst.abort) asst.abort(); });
   $('asForm').addEventListener('submit', e => { e.preventDefault(); sendUser($('asInput').value); });
   $('asInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendUser($('asInput').value); } });
 }

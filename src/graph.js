@@ -232,12 +232,14 @@ function initGraphEvents() {
   host.addEventListener('mouseover', e => {
     const g = e.target.closest('.node');
     const id = g ? g.dataset.id : null;
-    if (id !== view.hover && !view.drag) { view.hover = id; applyHighlight(); }
+    if (id !== view.hover && !view.drag) { view.hover = id; applyHighlight(); scheduleTip(id); }
   });
-  host.addEventListener('mouseleave', () => { if (!view.drag) { view.hover = null; applyHighlight(); } });
+  host.addEventListener('mouseleave', () => { if (!view.drag) { view.hover = null; applyHighlight(); scheduleTip(null); } });
+  host.addEventListener('scroll', () => scheduleTip(null));
 
   host.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
+    scheduleTip(null);
     const port = e.target.closest('[data-port]');
     const g = e.target.closest('.node');
     if (port) {
@@ -316,6 +318,50 @@ function initGraphEvents() {
     setZoom(view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
   }, { passive: false });
 }
+// ---------- hover card with indicators and evidence ----------
+let tipTimer = null;
+function scheduleTip(id) {
+  clearTimeout(tipTimer);
+  const tip = document.getElementById('tip');
+  if (!id) { tip.hidden = true; return; }
+  tipTimer = setTimeout(() => showTip(id), tip.hidden ? 350 : 60);
+}
+function showTip(id) {
+  const f = findNode(id), b = view.layout && view.layout.nodes[id];
+  const tip = document.getElementById('tip');
+  if (!f || !b || view.drag) { tip.hidden = true; return; }
+  const n = f.node;
+  const row = (label, val) => (val ? `<div class="tip-row"><span>${esc(label)}</span>${esc(val)}</div>` : '');
+  const out = [`<div class="tip-head"><span class="tip-stage">${STAGE_SINGULAR[f.stage]} · ${esc(n.id)}</span></div>`,
+    `<div class="tip-desc">${esc(n.description || '(no description)')}</div>`];
+  if (f.stage === 'inputs') out.push(row('kind', n.kind));
+  if (n.output_kinds) out.push(row('output kinds', n.output_kinds.join(', ')));
+  out.push(row('change in', n.change_in), row('impact area', n.impact_area && n.impact_area.replace(/_/g, ' ')), row('timeframe', n.timeframe));
+  if (f.stage !== 'inputs') {
+    const inds = n.indicators || [], evs = n.evidence || [];
+    out.push(`<div class="tip-sec">Indicators (${inds.length})</div>`);
+    if (!inds.length) out.push('<div class="tip-none">none yet</div>');
+    for (const i of inds) {
+      const meta = [i.type, i.unit, i.collection_method && i.collection_method.replace(/_/g, ' '), i.availability && i.availability.replace(/_/g, ' '), i.effort && `effort ${i.effort}`].filter(Boolean).join(' · ');
+      out.push(`<div class="tip-item"><strong>${esc(i.name || '(unnamed)')}</strong>${meta ? `<div class="tip-meta">${esc(meta)}</div>` : ''}${i.data_source ? `<div class="tip-meta">source: ${esc(i.data_source)}</div>` : ''}${i.limitations ? `<div class="tip-meta tip-lim">limits: ${esc(i.limitations)}</div>` : ''}</div>`);
+    }
+    out.push(`<div class="tip-sec">Evidence (${evs.length})</div>`);
+    if (!evs.length) out.push('<div class="tip-none">none yet</div>');
+    for (const e of evs) out.push(`<div class="tip-item">${esc(e.description || '(no description)')}${e.type ? ` <span class="tip-meta">· ${esc(e.type.replace(/_/g, ' '))}</span>` : ''}${e.link ? `<div class="tip-meta">${esc(e.link)}</div>` : ''}</div>`);
+  }
+  tip.innerHTML = out.join('');
+  tip.hidden = false;
+  // place next to the box, on whichever side has room
+  const wrapR = document.getElementById('canvasWrap').getBoundingClientRect();
+  const svgR = canvasEl().querySelector('svg').getBoundingClientRect();
+  const left = svgR.left - wrapR.left + (b.x + b.w) * view.zoom + 12;
+  const right = svgR.left - wrapR.left + b.x * view.zoom - 12;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = (left + tw < wrapR.width - 8 ? left : Math.max(8, right - tw)) + 'px';
+  const top = svgR.top - wrapR.top + b.y * view.zoom;
+  tip.style.top = Math.max(8, Math.min(top, wrapR.height - th - 30)) + 'px';
+}
+
 function nodeAt(p) {
   for (const id in view.layout.nodes) {
     const b = view.layout.nodes[id];

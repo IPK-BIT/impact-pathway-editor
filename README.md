@@ -1,44 +1,113 @@
 # Impact Pathway Editor
 
 A single HTML file for viewing and editing impact pathways (schema v0.9 of the
-`impact-pathway-interview` skill) as a graph: inputs → activities → outputs → outcomes → impacts.
-It needs no server and no install. Open `impact-pathway-editor.html` in a browser, from disk or from any static web host.
+[impact-pathway-interview](https://github.com/IPK-BIT/impact-pathway-interview) skill) as a graph:
+inputs → activities → outputs → outcomes → impacts.
 
-## What it does
+## Installation
 
-- **Open / save YAML**: Open…, drag and drop a file onto the window, or load a built-in example. *Save YAML* writes the file with keys in schema order and empty fields left out. Fields the editor does not know are kept.
-- **Edit the graph**: *+ Add* at the bottom of each column. Click an entry to edit it on the right: description, kind / output_kinds / change_in / impact_area / timeframe, links, indicators and evidence. Value lists come from `schema.json`.
-- **Links**: drag the ● handle on the right edge of an entry onto an entry in the next column. Dragging onto an entry that is already linked removes the link. You can also tick links in the side panel, or click a link and press Delete.
+There is nothing to install.
+
+**Use it online:** open <https://ipk-bit.github.io/impact-pathway-editor/>. This always shows the latest release.
+It still runs entirely in your browser. Your pathways are not uploaded anywhere, except to the AI provider
+you choose if you use the assistant.
+
+**Or use it offline:**
+
+1. Download **`impact-pathway-editor.html`** from the
+   [latest release](https://github.com/IPK-BIT/impact-pathway-editor/releases/latest)
+   ([direct link](https://github.com/IPK-BIT/impact-pathway-editor/releases/latest/download/impact-pathway-editor.html)).
+2. Open it in a current browser (Chrome, Edge, Firefox or Safari), by double-clicking it or dragging it into a browser window.
+
+The editor runs completely in your browser and needs no server or internet connection. Your work is saved
+automatically in the browser. Use *Save YAML* to keep a file. You can also put the HTML file on any static
+web host (e.g. GitHub Pages or an intranet server).
+
+The optional AI assistant needs a connection to the model provider you choose (see [Assistant](#assistant-optional)).
+
+## Using the editor
+
+- **Open / save YAML**: *Open…*, drag a file onto the window, or load a built-in example. *Save YAML* writes the file with keys in schema order and empty fields left out. Fields the editor does not know are kept.
+- **Add entries** with *+ Add* at the bottom of each column. Ids (`in-1`, `act-2`, …) are assigned automatically. The pathway id follows the title.
+- **Edit an entry**: click it and edit it on the right (description, kind / output_kinds / change_in / impact_area / timeframe, indicators, evidence). Value lists come from the skill's `schema.json`.
+- **Links** are edited in the graph only. Drag the ● handle on the right edge of an entry onto an entry in the next column to link them. Dragging onto an entry that is already linked removes the link. You can also click a link and press Delete.
+- **Hover** over an entry to see its indicators and evidence, with everything up- and downstream highlighted.
 - **Reorder** entries by dragging them up or down. *Tidy* reorders all columns to reduce crossing links.
-- Hovering over or selecting an entry highlights everything up- and downstream of it.
-- **Check** runs the rules of `scripts/validate.py` live, plus a few hints based on the interview rules (an output worded like an indicator, an outcome without `change_in`, `;` in an outcome that may mix two changes, entries without indicators or evidence).
+- **Check** runs the rules of the skill's `scripts/validate.py` live, plus hints based on the interview rules (an output worded like an indicator, an outcome without `change_in`, `;` in an outcome that may mix two changes, entries without indicators or evidence).
 - **YAML tab**: edit the raw YAML and apply it.
 - **Export** the graph as PNG (2×) or SVG.
-- **Undo / redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Save with Ctrl/Cmd+S. The current pathway is saved automatically in the browser's localStorage.
+- **Undo / redo** with Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Save with Ctrl/Cmd+S.
 
 ## Assistant (optional)
 
-The *Assistant* panel connects to Claude using your own Anthropic API key. Its system prompt is the skill's
-`SKILL.md` plus `schema.md` and `index.md`, with a short section that adapts it to the editor. The assistant gets
-the current pathway with every message. It can change the pathway through tools (add, update, delete and link
-entries, add indicators and evidence, set metadata, validate, open examples), and you see every change in the graph
-right away. All of the assistant's changes in one turn form a single undo step.
+The *Assistant* panel is a chat with a language model that follows the skill: its system prompt is the skill's
+`SKILL.md`, `schema.md` and `index.md`, plus a short section about the editor. The pathway is sent with every
+message. If the model supports tool calling, the assistant changes the graph directly (adds, updates, deletes and
+links entries, adds indicators and evidence, sets metadata, validates, opens examples). All of its changes in one
+turn can be undone in one step. For models without tool calling, untick *Let the assistant edit the graph*; the
+assistant then suggests changes in the chat.
 
-- The Anthropic SDK is loaded from `esm.sh` the first time you send a message, so the assistant needs internet access. The editor itself works offline.
-- The key and the pathway go straight from the browser to `api.anthropic.com`. The key stays in this tab unless you tick *Remember*, which stores it in localStorage.
-- The model and effort can be set in ⚙. The default is Claude Opus 5.5 at effort `medium`. For Opus 5.5 and Sonnet 5.5, server-side refusal fallback (`fallbacks: "default"`) is turned on.
+Choose a provider in ⚙:
 
-## Building
+| Provider | Where your data goes | Setup |
+|---|---|---|
+| **Anthropic (Claude)** | api.anthropic.com | API key from the [Claude Console](https://platform.claude.com). Default model: Claude Opus 5.5. |
+| **GWDG Academic Cloud (Chat AI)** | GWDG servers in Germany (`https://chat-ai.academiccloud.de/v1`) | Access through your institution; personal API key from the SAIA dashboard. Click ↻ to list the models your key can use. Default model: `qwen3-30b-a3b-instruct-2507`. |
+| **Ollama (local)** | stays on your computer | Start Ollama so that it accepts requests from the page: `OLLAMA_ORIGINS="*" ollama serve`. Use a model with tool support, e.g. `qwen3` or `llama3.1`. |
+| **LM Studio (local)** | stays on your computer | Start the local server and turn on *Enable CORS*. |
+| **Other OpenAI-compatible server** | wherever it runs | Base URL of a `/chat/completions` API (vLLM, llama.cpp server, gateways…). The server must allow CORS. |
 
-The HTML file is generated. Edit the files in `src/`, then run:
+API keys are kept for the current tab only, unless you tick *Remember*, which stores them in the browser's
+localStorage. Requests go straight from your browser to the provider; there is no server in between. The
+Anthropic SDK is loaded from `esm.sh` the first time you use Claude.
+
+Small local models make noticeably more mistakes with the tools than large hosted models. Check the result with *Check*, and use Undo.
+
+## Development
+
+The HTML file is generated. Do not edit it by hand.
 
 ```sh
-python3 build.py                      # uses ../impact-pathway-interview
-python3 build.py path/to/skill-folder # or another copy of the skill
+git clone --recurse-submodules git@github.com:IPK-BIT/impact-pathway-editor.git
+cd impact-pathway-editor
+python3 build.py                 # writes impact-pathway-editor.html
 ```
 
-The build inlines `src/*.css|js`, `vendor/js-yaml.min.js` (MIT) and the skill's `references/schema.json`,
-`schema.md`, `index.md`, `SKILL.md` and every `references/examples/*.yaml`. Rebuild after changing the schema,
-the skill text or the examples, and new examples show up in the Examples menu.
+- `src/`: sources. `core.js` holds the model, YAML and validation. `graph.js` holds the SVG graph and export. `inspector.js` holds the side panel. `assistant.js` holds the providers and tools. `main.js` wires everything together. `template.html` and `style.css` hold the page and its styles.
+- `impact-pathway-interview/`: the skill, as a git submodule. `build.py` embeds its `references/schema.json`, `schema.md`, `index.md`, `SKILL.md` and every `references/examples/*.yaml`. New examples appear in the *Examples* menu after a rebuild. Without the submodule, `build.py` looks for `../impact-pathway-interview`, or takes a path: `python3 build.py path/to/skill`.
+- `vendor/js-yaml.min.js`: [js-yaml](https://github.com/nodeca/js-yaml) 4.1.0 (MIT).
+- In the browser console, `IPE` gives access to the document and the operations (`IPE.doc`, `IPE.validate()`, `IPE.toYaml()`, …).
 
-In the browser console, `IPE` gives access to the document and the operations (`IPE.doc`, `IPE.validate()`, `IPE.toYaml()`, …).
+To update the skill to its latest version:
+
+```sh
+git submodule update --remote impact-pathway-interview
+git commit -am "Update skill"
+```
+
+### Releasing
+
+Push a version tag:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The *Release* workflow builds the HTML with that version, attaches it to a new GitHub release and then publishes
+the latest release to GitHub Pages as `index.html` (<https://ipk-bit.github.io/impact-pathway-editor/>).
+Tags with a suffix, such as `v1.1.0-rc.1`, become pre-releases and leave the Pages site unchanged.
+
+One-time setup for GitHub Pages (needs admin rights on the repository):
+
+1. *Settings → Pages → Build and deployment → Source*: choose **GitHub Actions**.
+2. *Settings → Environments → github-pages → Deployment branches and tags*: add a rule for tags matching
+   **`v*`**. The environment only accepts the default branch otherwise, and the release run starts from a tag.
+
+To publish the latest release again by hand (for example right after enabling Pages), run the
+*Publish to GitHub Pages* workflow from the *Actions* tab. It always deploys the release that GitHub marks
+as *Latest*.
+
+The *Build* workflow builds the file on every push to `main` and on every pull request, and keeps it as a workflow
+artifact. If the skill repository is private, add a repository secret `SUBMODULE_TOKEN` (a token with read access
+to the skill repository) so that both workflows can check out the submodule.

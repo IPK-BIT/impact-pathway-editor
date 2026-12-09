@@ -1,0 +1,32 @@
+# Builds the editor on every push to main and on pull requests, and keeps the
+# HTML file as a downloadable workflow artifact for testing.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          # The default token can read public submodules. If the skill repository is
+          # private, add a SUBMODULE_TOKEN secret with read access to it.
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+          fetch-depth: 0   # full history, so `git describe` finds the last tag
+
+      - name: Build impact-pathway-editor.html
+        run: python3 build.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: impact-pathway-editor
+          path: impact-pathway-editor.html
