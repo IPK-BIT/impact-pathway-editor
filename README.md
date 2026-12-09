@@ -1,6 +1,6 @@
 # Impact Pathway Editor
 
-A single HTML file for viewing and editing impact pathways (schema v0.9 of the
+A single HTML file for viewing and editing impact pathways (the schema of the
 [impact-pathway-interview](https://github.com/IPK-BIT/impact-pathway-interview) skill) as a graph:
 inputs → activities → outputs → outcomes → impacts.
 
@@ -27,7 +27,8 @@ The optional AI assistant needs a connection to the model provider you choose (s
 
 ## Using the editor
 
-- **Open / save YAML**: *Open…*, drag a file onto the window, or load a built-in example. *Save YAML* writes the file with keys in schema order and empty fields left out. Fields the editor does not know are kept.
+- **Open / save YAML**: *Open…*, drag a file onto the window, or load a built-in example. *Save YAML* writes the file with keys in schema order and empty fields left out. Fields the editor does not know are kept, and *Check* lists them as hints.
+- **Schema versions**: the editor follows the schema version of the skill it was built with (see `schema_version` in the skill's `references/schema.json`) and always saves that version. Older files (no `schema_version`, i.e. 0.9) are lifted when they are opened, as the skill's `scripts/migrate.py` does: missing ids are added, and moved or renamed types are fixed. *Check* lists every change; save to keep them.
 - **Add entries** with *+ Add* at the bottom of each column. Ids (`in-1`, `act-2`, …) are assigned automatically. The pathway id follows the title.
 - **Edit an entry**: click it and edit it on the right (description, kind / output_kinds / change_in / impact_area / timeframe, indicators, evidence). Value lists come from the skill's `schema.json`.
 - **Links** are edited in the graph only. Drag the ● handle on the right edge of an entry onto an entry in the next column to link them. Dragging onto an entry that is already linked removes the link. You can also click a link and press Delete.

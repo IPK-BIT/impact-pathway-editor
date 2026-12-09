@@ -12,7 +12,7 @@ const CHAT_LINKS = [
 
 function bridgePrompt(starter) {
   const skill = DATA.skill_md.replace(/^---[\s\S]*?---\s*/, '');
-  const examples = Object.entries(DATA.examples).map(([k, y]) => `## examples/${k}.yaml\n\n\`\`\`yaml\n${y.trim()}\n\`\`\``).join('\n\n');
+  const examples = pickExamples().map(([k, y]) => `## examples/${k}.yaml\n\n\`\`\`yaml\n${y.trim()}\n\`\`\``).join('\n\n');
   const sel = state.sel && state.sel.kind === 'node' && findNode(state.sel.id);
   const empty = STAGES.every(st => !doc.pathway[st].length);
   return `# How we work together
@@ -21,7 +21,7 @@ You help me build an impact pathway by following the skill "impact-pathway-inter
 
 Rules for this conversation:
 - Follow the interview rules of the skill: one question at a time, allowed values only, watch for the common mix-ups.
-- Whenever your reply changes the pathway, end it with the complete current pathway in exactly one \`\`\`yaml code block: all three blocks (service_activity_metadata, assessment_context, pathway) with every entry, including the ones that did not change. Never write a partial pathway and never more than one YAML block in a reply. If nothing changed, write no YAML block.
+- Whenever your reply changes the pathway, end it with the complete current pathway in exactly one \`\`\`yaml code block: schema_version: "${S.version}" (in quotes) and all three blocks (service_activity_metadata, assessment_context, pathway) with every entry, including the ones that did not change. Never write a partial pathway and never more than one YAML block in a reply. If nothing changed, write no YAML block.
 - Before you write the YAML, check it against the schema: required fields, allowed values, and contributes_to only pointing to ids in the next stage.
 - Keep existing ids. Give new entries the next free id of their stage: in-N, act-N, out-N, oc-N, im-N.
 - The files and scripts named in the skill are not available here. The schema, the example index and the example pathways are included below. Instead of running scripts/validate.py, check the rules yourself; the editor also checks the pathway when I import it. You cannot create Excel files here.
@@ -42,6 +42,8 @@ ${DATA.index_md}
 
 # Example pathways
 
+The index above lists all examples. To keep this prompt short, only the ${Math.min(MAX_PROMPT_EXAMPLES, Object.keys(DATA.examples).length)} most relevant are included in full here; for the others, use what the index says about them.
+
 ${examples}
 
 # The current pathway in my editor
@@ -54,6 +56,17 @@ ${sel ? `\nI have selected the entry ${sel.node.id} (${STAGE_SINGULAR[sel.stage]
 
 ${starter}
 `;
+}
+
+// Examples in the prompt: same category as the pathway first, then the shortest ones.
+const MAX_PROMPT_EXAMPLES = 2;
+function pickExamples() {
+  const cat = doc.service_activity_metadata.category;
+  const catOf = y => (y.match(/^\s*category:\s*(\S+)/m) || [])[1];
+  const all = Object.entries(DATA.examples);
+  const same = all.filter(([, y]) => cat && catOf(y) === cat);
+  const rest = all.filter(e => !same.includes(e)).sort((a, b) => a[1].length - b[1].length);
+  return [...same, ...rest].slice(0, MAX_PROMPT_EXAMPLES);
 }
 
 function updateForChat() {
@@ -117,6 +130,7 @@ function importFromChat(text, how) {
   const clone = x => JSON.parse(JSON.stringify(x));
   // a reply that only contains some of the blocks keeps the others from the editor
   const merged = { ...o,
+    schema_version: o.schema_version ?? doc.schema_version,
     service_activity_metadata: o.service_activity_metadata || clone(doc.service_activity_metadata),
     assessment_context: o.assessment_context || clone(doc.assessment_context),
     pathway: o.pathway || clone(doc.pathway) };

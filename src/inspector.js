@@ -252,16 +252,24 @@ function renderOverview() {
     renderOverview();
   });
   const types = Object.keys(TYPES).filter(t => !m.category || TYPES[t].category === m.category);
-  const typeSel = h('select', { class: 'full' }, opt('', '—', m.type ?? ''), types.map(t => opt(t, `${t} (${TYPES[t].rhythm})`, m.type)));
+  const typeSel = h('select', { class: 'full' }, opt('', '—', m.type ?? ''), types.map(t => { const o = opt(t, `${t} (${TYPES[t].rhythm})`, m.type); if (TYPES[t].description) o.title = TYPES[t].description; return o; }));
   if (m.type && !types.includes(m.type)) typeSel.append(opt(m.type, `${m.type} (does not match category)`, m.type));
   typeSel.addEventListener('change', () => { mutate(() => { setKey(m, 'type', typeSel.value); if (typeSel.value && !m.category) m.category = TYPES[typeSel.value].category; }, { keepInspector: true }); renderOverview(); });
   host.append(h('div', { class: 'row2' }, field('Category', catSel, null, true), field('Type', typeSel, null, true)));
-  host.append(h('div', { class: 'help', style: 'margin:-6px 0 10px' }, fieldHelp(sm, 'type')));
+  // the description of the chosen type, or all types of the category to choose from
+  const typeInfo = m.type && TYPES[m.type] && TYPES[m.type].description
+    ? h('div', { class: 'help type-help' }, h('strong', {}, m.type + ': '), TYPES[m.type].description)
+    : m.category && types.some(t => TYPES[t].description)
+      ? h('div', { class: 'help type-help' }, h('ul', {}, types.map(t => h('li', {}, h('strong', {}, t + ': '), TYPES[t].description || ''))))
+      : h('div', { class: 'help' }, fieldHelp(sm, 'type'));
+  typeInfo.style.margin = '-6px 0 10px';
+  host.append(typeInfo);
   host.append(field('Description', textInput(m, 'description', 'meta', { multiline: true }), fieldHelp(sm, 'description'), true));
   host.append(field('Target audience', textInput(m, 'target_audience', 'meta'), fieldHelp(sm, 'target_audience'), true));
   host.append(h('div', { class: 'row2' },
     field('id', h('div', { style: 'padding:6px 0' }, idShow), 'Assigned automatically from the title.'),
     field('Language', textInput(m, 'language', 'meta', { placeholder: 'en' }), null, true)));
+  host.append(h('div', { class: 'help', style: 'margin:-4px 0 10px' }, `Schema version ${doc.schema_version ?? '(missing)'}${doc.schema_version === S.version ? '' : ` · this editor writes ${S.version}`}`));
   host.append(field('License (of this entry)', textInput(m, 'license', 'meta', { placeholder: 'e.g. CC-BY-4.0' }), fieldHelp(sm, 'license')));
 
   host.append(h('h3', { class: 'sec' }, 'Assessment context'));
@@ -288,6 +296,11 @@ function renderCheck() {
   const issues = validate();
   const cnt = l => issues.filter(x => x.level === l).length;
   host.append(h('p', {}, h('strong', {}, cnt('error') ? 'NOT VALID' : 'VALID'), ` · ${cnt('error')} errors, ${cnt('warning')} warnings, ${cnt('hint')} hints`));
+  if (loadNotes.length) {
+    host.append(h('details', { class: 'card', open: true }, h('summary', {}, h('span', { class: 'sum-text' }, `Changed while loading (${loadNotes.length})`)),
+      h('div', { class: 'card-body' }, h('ul', { class: 'load-notes' }, loadNotes.map(n => h('li', {}, n))),
+        h('p', { class: 'help' }, 'The editor lifted the file to the current schema, as scripts/migrate.py does. Save to keep the changes.'))));
+  }
   host.append(h('p', { class: 'muted' }, 'Errors and warnings follow scripts/validate.py. Hints are editor suggestions based on the interview rules of the skill; they are not schema violations.'));
   for (const lvl of ['error', 'warning', 'hint']) issues.filter(x => x.level === lvl).forEach(x => host.append(issueEl(x)));
 }
@@ -306,7 +319,7 @@ function renderYamlTab() {
   const ta = h('textarea', { id: 'yamlText', spellcheck: 'false' });
   ta.value = toYaml();
   const apply = h('button', { class: 'primary', onclick: () => {
-    try { const { d, notes } = parseYaml(ta.value); replaceDoc(d); toast('YAML applied' + (notes.length ? ` (added ids: ${notes.join(', ')})` : '')); }
+    try { const { d, notes } = parseYaml(ta.value); loadNotes = notes; replaceDoc(d); toast('YAML applied' + (notes.length ? ` · ${notes.length} change${notes.length > 1 ? 's' : ''} while loading (list under Check)` : '')); }
     catch (e) { toast('YAML error: ' + e.message); }
   } }, 'Apply changes');
   const copy = h('button', { onclick: () => navigator.clipboard.writeText(ta.value).then(() => toast('Copied')) }, 'Copy');

@@ -97,7 +97,8 @@ The person works in a browser-based graph editor that shows the pathway as five 
 - After a series of changes, run \`validate_pathway\` and fix what it reports or tell the person what still needs their input.
 - Keep chat replies short: the graph shows the content, so summarise what you changed in a sentence or two and then ask the next question. One question at a time.
 - Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".
-- Ids are assigned by the editor. Do not invent or change ids; use the ids that the tools return.`,
+- Ids are assigned by the editor. Do not invent or change ids; use the ids that the tools return.
+- The editor sets schema_version itself and lifts older files when they are loaded, so you never need scripts/migrate.py here.`,
     toolsOn ? '' : `\n\n# No editing tools in this session
 
 Tool calling is switched off, so you cannot change the pathway yourself and none of the tools named above are available. Suggest each change in the chat in plain words, so the person can make it in the graph. For bigger changes, you may give a YAML snippet that they can paste into the YAML tab.`,
@@ -223,9 +224,10 @@ function runTool(name, input) {
     get_example: ({ name }) => { if (!DATA.examples[name]) throw new Error('unknown example'); return DATA.examples[name]; },
     replace_pathway: ({ yaml }) => {
       const { d, notes } = parseYaml(yaml);
+      loadNotes = notes;
       doc = d;
       state.sel = null;
-      return `pathway replaced${notes.length ? ` (ids added: ${notes.join(', ')})` : ''}; ${summarizeIssues()}`;
+      return `pathway replaced${notes.length ? ` (changed while loading: ${notes.join('; ')})` : ''}; ${summarizeIssues()}`;
     },
   };
   if (!T[name]) throw new Error(`unknown tool ${name}`);

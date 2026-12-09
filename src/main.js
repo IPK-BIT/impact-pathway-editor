@@ -19,11 +19,12 @@ onChange(info => {
 function loadText(text, label) {
   try {
     const { d, notes } = parseYaml(text);
+    loadNotes = notes;
     state.sel = null;
     replaceDoc(d);
     setTab('overview');
     zoomFit();
-    toast(`Loaded ${label}` + (notes.length ? ` · added missing ids: ${notes.join(', ')}` : ''));
+    toast(`Loaded ${label}` + (notes.length ? ` · ${notes.length} change${notes.length > 1 ? 's' : ''} while loading, e.g. ${notes[0]} (list under Check)` : ''), notes.length ? 6000 : 2600);
   } catch (e) {
     toast('Could not read YAML: ' + e.message, 5000);
   }
@@ -41,7 +42,7 @@ function saveYaml() {
 
 function initToolbar() {
   const actions = {
-    new: () => { if (confirm('Start an empty pathway? (The current one can be restored with Undo.)')) { state.sel = null; replaceDoc(emptyDoc()); setTab('overview'); } },
+    new: () => { if (confirm('Start an empty pathway? (The current one can be restored with Undo.)')) { state.sel = null; loadNotes = []; replaceDoc(emptyDoc()); setTab('overview'); } },
     open: () => document.getElementById('fileInput').click(),
     save: saveYaml,
     png: () => exportPng(),
@@ -143,14 +144,14 @@ function boot() {
   let restored = false;
   const saved = localStorage.getItem('ipe.doc');
   if (saved) {
-    try { const d = JSON.parse(saved); normalizeDoc(d); doc = d; restored = true; } catch (e) { /* ignore broken autosave */ }
+    try { const d = JSON.parse(saved); loadNotes = normalizeDoc(d); doc = d; restored = true; } catch (e) { /* ignore broken autosave */ }
   }
   if (!restored) { const first = Object.keys(DATA.examples).find(k => k.includes('summer')) || Object.keys(DATA.examples)[0]; const { d } = parseYaml(DATA.examples[first]); doc = d; }
   emitChange({ full: true });
   renderBridge();
   setTab('overview');
   requestAnimationFrame(zoomFit);
-  if (restored) toast('Restored your last pathway from this browser');
+  if (restored) toast('Restored your last pathway from this browser' + (loadNotes.length ? ` · ${loadNotes[0]} (list under Check)` : ''));
 }
 // handle for the browser console and for tests
 window.IPE = { get doc() { return doc; }, ops, mutate, validate, toYaml, parseYaml, loadText, runTool, renderMarkdown, renderSvg, computeLayout, select, undo, redo, addNodeUI, exportPng, exportSvg, bridgePrompt, extractPathway, importFromChat };

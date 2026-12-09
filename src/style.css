@@ -152,3 +152,6 @@ body.dragover #canvasWrap { outline: 3px dashed var(--accent); outline-offset: -
 .node.flash rect.box { animation: flash 2.4s ease-out; }
 @keyframes flash { 0%, 40% { stroke: #2e9d5b; stroke-width: 4; } 100% { stroke-width: 1.2; } }
 .br-step button { white-space: nowrap; }
+.type-help ul { margin: 2px 0 0; padding-left: 16px; }
+.type-help li { margin-bottom: 2px; }
+.load-notes { margin: 0 0 6px; padding-left: 18px; font-size: 12px; }

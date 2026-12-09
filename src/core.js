@@ -10,7 +10,7 @@ const ID_PREFIX = { inputs: 'in', activities: 'act', outputs: 'out', outcomes: '
 const NEXT = { inputs: 'activities', activities: 'outputs', outputs: 'outcomes', outcomes: 'impacts' };
 const PREV = { activities: 'inputs', outputs: 'activities', outcomes: 'outputs', impacts: 'outcomes' };
 const KEY_ORDER = {
-  root: ['service_activity_metadata', 'assessment_context', 'pathway'],
+  root: ['schema_version', 'service_activity_metadata', 'assessment_context', 'pathway'],
   meta: ['title', 'category', 'type', 'description', 'target_audience', 'id', 'language', 'license'],
   ctx: ['infrastructure', 'domain', 'purpose', 'timing', 'key_actors', 'stakeholders'],
   node: ['id', 'description', 'kind', 'output_kinds', 'change_in', 'impact_area', 'timeframe', 'indicators', 'evidence', 'contributes_to'],
@@ -41,33 +41,69 @@ let doc = null;
 
 function emptyDoc() {
   return {
+    schema_version: S.version,
     service_activity_metadata: { title: 'New pathway', id: 'new-pathway', language: 'en' },
     assessment_context: {},
     pathway: { inputs: [], activities: [], outputs: [], outcomes: [], impacts: [] },
   };
 }
 
+// Migration steps between schema versions, as in the skill's scripts/migrate.py.
+// Each step changes the document, records what it did and returns the version it reached.
+const MIGRATIONS = {
+  '0.9': (d, changes) => {
+    const m = d.service_activity_metadata;
+    if (m.type === 'training_materials' && m.category === 'training') {
+      m.category = 'training_material';
+      changes.push('category training → training_material (type training_materials moved in 0.10)');
+    }
+    return '0.10';
+  },
+};
+
+// Bring a loaded document into the shape the editor works with and lift it to the current
+// schema version. Returns a list of the changes made, for the person to see.
 function normalizeDoc(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('The file does not contain a YAML mapping.');
   d.service_activity_metadata = d.service_activity_metadata || {};
   d.assessment_context = d.assessment_context || {};
   d.pathway = d.pathway || {};
-  const notes = [];
-  if (!d.service_activity_metadata.id && d.service_activity_metadata.title) d.service_activity_metadata.id = slugify(d.service_activity_metadata.title);
+  const changes = [];
+  // schema version: missing means 0.9; an unquoted 0.10 is read by YAML as the number 0.1
+  let v = d.schema_version;
+  if (typeof v === 'number') {
+    const s = Math.abs(v - 0.1) < 1e-9 ? '0.10' : String(v);
+    changes.push(`schema_version was written without quotes (YAML read ${v}); now "${s}"`);
+    v = s;
+  }
+  const from = v == null ? '0.9' : String(v);
+  v = from;
+  while (v !== S.version && MIGRATIONS[v]) v = MIGRATIONS[v](d, changes);
+  if (from !== v) changes.unshift(`lifted from schema ${from}${d.schema_version == null ? ' (no schema_version)' : ''} to ${v}`);
+  d.schema_version = v; // an unknown version is kept as it is; the check reports it
+  const meta = d.service_activity_metadata;
+  const renamed = (S.renamed_types || {})[meta.type];
+  if (renamed) { changes.push(`type ${meta.type} → ${renamed} (renamed)`); meta.type = renamed; }
+  if (!meta.id && meta.title) meta.id = slugify(meta.title);
   for (const st of STAGES) {
     if (!Array.isArray(d.pathway[st])) d.pathway[st] = d.pathway[st] ? [d.pathway[st]] : [];
     d.pathway[st] = d.pathway[st].filter(n => n && typeof n === 'object');
   }
-  // the editor needs an id on every entry to draw links
+  // every entry needs an id (required since 0.10, and the editor needs them to draw links)
   const used = new Set();
   for (const st of STAGES) for (const n of d.pathway[st]) if (n.id != null) { n.id = String(n.id); used.add(n.id); }
   for (const st of STAGES) for (const n of d.pathway[st]) {
-    if (!n.id) { n.id = nextId(st, used); used.add(n.id); notes.push(n.id); }
+    if (!n.id) {
+      n.id = nextId(st, used); used.add(n.id);
+      changes.push(`${st}: id ${n.id} added to "${trunc(n.description, 40)}"`);
+    }
     if (n.contributes_to != null && !Array.isArray(n.contributes_to)) n.contributes_to = [n.contributes_to];
     if (n.contributes_to) n.contributes_to = n.contributes_to.map(String);
   }
-  return notes;
+  return changes;
 }
+// Changes made when the current document was loaded; shown in the Check tab.
+let loadNotes = [];
 
 function allIds(d = doc) {
   const s = new Set();
@@ -210,12 +246,22 @@ function validate(d = doc) {
   const inList = (v, lst) => v == null || L[lst].includes(v);
   const chk = (where, v, lst, id) => { if (!inList(v, lst)) err(`${where}: \`${v}\` is not one of ${L[lst].join(', ')}`, id); };
 
+  const v = d.schema_version;
+  if (v == null) err(`schema_version is missing, so the file follows the 0.9 rules. Saving from the editor writes "${S.version}".`, '@meta');
+  else if (typeof v !== 'string') err(`schema_version must be text in quotes, e.g. schema_version: "${S.version}"`, '@meta');
+  else if (!(S.supported_versions || [S.version]).includes(v)) {
+    const hint = (S.older_versions || {})[v];
+    err(`schema_version \`${v}\` is not supported by this editor (current: ${S.version})${hint ? '; ' + hint : ''}`, '@meta');
+  }
   for (const [f, spec] of Object.entries(S.fields.service_activity_metadata)) {
     if (spec.required === 'required' && !meta[f]) err(`service_activity_metadata.${f} is required`, '@meta');
   }
   chk('category', meta.category, 'category', '@meta');
   if (meta.type != null) {
-    if (!TYPES[meta.type]) err(`type \`${meta.type}\` is not in the type list`, '@meta');
+    if (!TYPES[meta.type]) {
+      const renamed = (S.renamed_types || {})[meta.type];
+      err(`type \`${meta.type}\` is not in the type list${renamed ? `; it was renamed to \`${renamed}\`` : ''}`, '@meta');
+    }
     else if (meta.category && TYPES[meta.type].category !== meta.category) err(`type \`${meta.type}\` belongs to category \`${TYPES[meta.type].category}\`, not \`${meta.category}\``, '@meta');
   }
   if (meta.id && /\s/.test(String(meta.id))) err('service_activity_metadata.id must not contain spaces', '@meta');
@@ -266,6 +312,19 @@ function validate(d = doc) {
       }
       if (st !== 'inputs' && !(n.indicators || []).length && !(n.evidence || []).length) hint(`${where}: no indicator or evidence yet`, id);
     }
+  }
+  // fields the schema does not know: kept on save, but probably typos or leftovers
+  const unknown = (obj, known, where, id) => {
+    for (const k of Object.keys(obj || {})) if (!known.includes(k)) hint(`${where}: field \`${k}\` is not part of the schema (kept on save)`, id);
+  };
+  unknown(d, KEY_ORDER.root, 'top level', '@meta');
+  unknown(meta, KEY_ORDER.meta, 'service_activity_metadata', '@meta');
+  unknown(ctx, KEY_ORDER.ctx, 'assessment_context', '@meta');
+  for (const st of STAGES) for (const n of pw[st] || []) {
+    const where = `${STAGE_SINGULAR[st]} ${n.id || ''}`.trim();
+    unknown(n, KEY_ORDER.node, where, n.id);
+    for (const i of n.indicators || []) unknown(i, KEY_ORDER.indicator, `${where} indicator`, n.id);
+    for (const e of n.evidence || []) unknown(e, KEY_ORDER.evidence, `${where} evidence`, n.id);
   }
   for (const st of STAGES.slice(0, -1)) {
     const b = NEXT[st];
