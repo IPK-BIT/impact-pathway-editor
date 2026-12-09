@@ -231,6 +231,9 @@ function validate(d = doc) {
       const where = `${STAGE_SINGULAR[st]} ${n.id || ''}`.trim();
       const id = n.id;
       if (!n.description) err(`${where}: description is required`, id);
+      const idSpec = (S.fields[st] || {}).id;
+      if (!n.id) { if (idSpec && idSpec.required === 'required') err(`${where}: id is required`, id); }
+      else if (/\s/.test(String(n.id))) err(`${where}: id \`${n.id}\` must not contain spaces`, id);
       if (n.id) { if (n.id in ids) err(`${where}: id \`${n.id}\` is used twice`, id); ids[n.id] = st; }
       if (st === 'inputs') {
         if (!n.kind) err(`${where}: kind is required`, id);

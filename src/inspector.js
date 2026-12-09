@@ -246,7 +246,11 @@ function renderOverview() {
   titleInp.addEventListener('input', () => mutate(() => { const old = m.title; setKey(m, 'title', titleInp.value); syncMetaId(m, old); idShow.textContent = m.id; }, { key: 'meta.title', keepInspector: true }));
   host.append(field('Title', titleInp, fieldHelp(sm, 'title'), true));
   const catSel = selectInput(m, 'category', 'meta', L.category);
-  catSel.addEventListener('change', () => renderOverview());
+  catSel.addEventListener('change', () => {
+    // a type from another category no longer fits; clear it so the person picks a matching one
+    if (m.type && TYPES[m.type] && TYPES[m.type].category !== m.category) mutate(() => delete m.type, { keepInspector: true });
+    renderOverview();
+  });
   const types = Object.keys(TYPES).filter(t => !m.category || TYPES[t].category === m.category);
   const typeSel = h('select', { class: 'full' }, opt('', '—', m.type ?? ''), types.map(t => opt(t, `${t} (${TYPES[t].rhythm})`, m.type)));
   if (m.type && !types.includes(m.type)) typeSel.append(opt(m.type, `${m.type} (does not match category)`, m.type));
