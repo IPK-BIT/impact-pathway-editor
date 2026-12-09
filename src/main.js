@@ -63,8 +63,18 @@ function initToolbar() {
   document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => actions[b.dataset.act]()));
   document.getElementById('fileInput').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ''; });
   const ex = document.getElementById('exampleSelect');
-  for (const name of Object.keys(DATA.examples)) ex.append(h('option', { value: name }, name));
-  ex.addEventListener('change', () => { if (ex.value) loadText(DATA.examples[ex.value], ex.value); ex.value = ''; });
+  // show each example by its title, sorted by title; the file name stays the value
+  const exampleTitle = name => {
+    try { return (jsyaml.load(DATA.examples[name]).service_activity_metadata || {}).title || name; } catch { return name; }
+  };
+  const examples = Object.keys(DATA.examples).map(name => ({ name, title: String(exampleTitle(name)) }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  for (const e of examples) ex.append(h('option', { value: e.name, title: e.name + '.yaml' }, e.title));
+  ex.addEventListener('change', () => {
+    const e = examples.find(x => x.name === ex.value);
+    if (e) loadText(DATA.examples[e.name], `example “${e.title}”`);
+    ex.value = '';
+  });
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => setPanel(b.dataset.close, false)));
 
