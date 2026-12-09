@@ -36,7 +36,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #f0b79d; border-c
 #canvas svg { display: block; user-select: none; }
 #canvasHelp { font-size: 11px; color: var(--muted); padding: 4px 10px; border-top: 1px solid var(--line); background: var(--panel); }
 
-#inspector { width: 390px; min-width: 300px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+#inspector { width: 390px; flex: none; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); }
 .tabs button { border: none; border-radius: 0; flex: 1; padding: 10px 4px; border-bottom: 2px solid transparent; background: none; }
 .tabs button.active { border-bottom-color: var(--accent); font-weight: 600; }
@@ -92,11 +92,23 @@ pre.extra { background: #f4f5f7; padding: 8px; border-radius: 6px; font-size: 11
 
 #yamlText { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; min-height: 60vh; white-space: pre; }
 
-#assistant { width: 400px; min-width: 320px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-#assistant[hidden] { display: none; }
+#assistant { width: 400px; flex: none; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+#assistant[hidden], #inspector[hidden], .resizer[hidden] { display: none; }
+.resizer { width: 6px; margin: 0 -3px; flex: none; cursor: col-resize; position: relative; z-index: 5; }
+.resizer:hover, .resizer.active { background: rgba(208, 103, 58, .35); }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing iframe, body.resizing #canvas { pointer-events: none; }
+.tabs .panel-close, .as-head .panel-close { flex: none; width: 34px; font-size: 16px; color: var(--muted); }
+#detailsToggle.on { background: #fdf0ea; border-color: var(--accent); }
+.as-settings-bar { display: flex; align-items: center; gap: 6px; width: 100%; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 12px; background: #fbfbfc; font-size: 12px; text-align: left; color: var(--muted); }
+.as-settings-bar:hover { background: #f4f5f7; }
+.as-settings-bar .sb-main { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-settings-bar .sb-main strong { color: var(--text); font-weight: 600; }
+.as-settings-bar.warn .sb-main { color: var(--err); }
+.as-settings details.note summary { cursor: pointer; }
 .as-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .as-head button { padding: 2px 8px; }
-.as-settings { padding: 10px 12px; border-bottom: 1px solid var(--line); background: #fbfbfc; font-size: 13px; }
+.as-settings { max-height: 60%; overflow: auto; padding: 10px 12px; border-bottom: 1px solid var(--line); background: #fbfbfc; font-size: 13px; }
 .as-settings[hidden] { display: none; }
 .as-settings .note { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
 .as-log { flex: 1; overflow: auto; padding: 10px 12px; }
@@ -130,3 +142,13 @@ body.dragover #canvasWrap { outline: 3px dashed var(--accent); outline-offset: -
 .tip-meta { color: var(--muted); font-size: 11px; }
 .tip-lim { font-style: italic; }
 .tip-none { color: var(--muted); font-style: italic; }
+
+.as-log[hidden], .as-quick[hidden], .as-form[hidden], .as-bridge[hidden], #asNew[hidden] { display: none; }
+.as-bridge { flex: 1; overflow: auto; padding: 12px; font-size: 13px; }
+.br-step { display: flex; gap: 10px; margin-bottom: 16px; }
+.br-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fdf0ea; color: var(--accent-dark); font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.br-step textarea { margin-top: 6px; font-size: 12px; }
+.br-log { font-size: 12px; margin-bottom: 3px; }
+.node.flash rect.box { animation: flash 2.4s ease-out; }
+@keyframes flash { 0%, 40% { stroke: #2e9d5b; stroke-width: 4; } 100% { stroke-width: 1.2; } }
+.br-step button { white-space: nowrap; }

@@ -20,7 +20,7 @@ import subprocess
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "src"
 SKILL_CANDIDATES = [HERE / "impact-pathway-interview", HERE.parent / "impact-pathway-interview"]
-JS_ORDER = ["core.js", "graph.js", "inspector.js", "assistant.js", "main.js"]
+JS_ORDER = ["core.js", "graph.js", "inspector.js", "assistant.js", "bridge.js", "main.js"]
 
 
 def read(p):

@@ -9,6 +9,10 @@ const MAX_TOOL_ROUNDS = 25;
 const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5']);
 
 const PROVIDERS = {
+  manual: {
+    label: 'Copy & paste with any chat (no API key)', kind: 'manual', needsKey: false, defaultModel: '', models: [],
+    note: 'Use the skill in a chat you already have access to, e.g. GWDG Chat AI with your Academic Cloud login. You copy a prompt into the chat and paste its answers back into the editor.',
+  },
   anthropic: {
     label: 'Anthropic (Claude)', kind: 'anthropic', needsKey: true, keyHint: 'sk-ant-…',
     defaultModel: 'claude-opus-5-5',
@@ -53,7 +57,7 @@ const asst = {
 
 function loadAsstSettings() {
   const raw = JSON.parse(localStorage.getItem('ipe.assistant') || '{}');
-  const s = { provider: 'anthropic', effort: 'medium', remember: false, tools: true, byProvider: {}, ...raw };
+  const s = { provider: raw.apiKey ? 'anthropic' : 'manual', effort: 'medium', remember: false, tools: true, autoImport: false, byProvider: {}, ...raw };
   if (!raw.byProvider && (raw.apiKey || raw.model)) s.byProvider.anthropic = { apiKey: raw.apiKey || '', model: raw.model }; // old format
   delete s.apiKey; delete s.model;
   const sessionKeys = JSON.parse(sessionStorage.getItem('ipe.keys') || '{}');
@@ -71,10 +75,11 @@ function saveAsstSettings() {
   for (const [p, c] of Object.entries(s.byProvider)) { keys[p] = c.apiKey || ''; if (!s.remember) delete c.apiKey; }
   sessionStorage.setItem('ipe.keys', JSON.stringify(keys));
   localStorage.setItem('ipe.assistant', JSON.stringify(s));
+  updateSettingsBar();
 }
 const cfg = () => asst.settings.byProvider[asst.settings.provider];
 const prov = () => PROVIDERS[asst.settings.provider];
-function isReady() { return !!(cfg().model && (!prov().needsKey || cfg().apiKey) && (prov().kind === 'anthropic' || cfg().baseUrl)); }
+function isReady() { if (prov().kind === 'manual') return true; return !!(cfg().model && (!prov().needsKey || cfg().apiKey) && (prov().kind === 'anthropic' || cfg().baseUrl)); }
 
 function systemPrompt(toolsOn = true) {
   return [
@@ -266,6 +271,12 @@ function renderAsSettings() {
   const provSel = h('select', { class: 'full' }, Object.entries(PROVIDERS).map(([k, v]) => opt(k, v.label, s.provider)));
   provSel.addEventListener('change', () => { s.provider = provSel.value; saveAsstSettings(); renderAsSettings(); renderAsEmpty(); });
   host.append(field('Provider', provSel));
+  if (p.kind === 'manual') {
+    host.append(h('details', { class: 'note' }, h('summary', {}, 'About this option'), h('p', {}, p.note, ' Your pathway goes to whichever chat you paste it into.')));
+    updateSettingsBar();
+    applyAssistantMode();
+    return;
+  }
 
   if (p.kind === 'openai') {
     const url = h('input', { type: 'text', value: c.baseUrl, placeholder: 'https://…/v1' });
@@ -294,7 +305,33 @@ function renderAsSettings() {
   const remember = h('input', { type: 'checkbox', checked: s.remember });
   remember.addEventListener('change', () => { s.remember = remember.checked; saveAsstSettings(); });
   host.append(h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center' }, remember, 'Remember API keys in this browser (localStorage). Otherwise they are kept for this tab only.'));
-  host.append(h('div', { class: 'note' }, p.note, ' Your pathway is sent along with every message; do not enter data you are not allowed to share with this provider.'));
+  applyAssistantMode();
+  host.append(h('details', { class: 'note' }, h('summary', {}, 'About this provider'),
+    h('p', {}, p.note, ' Your pathway is sent along with every message; do not enter data you are not allowed to share with this provider.')));
+  updateSettingsBar();
+}
+
+// One-line summary of the settings; click to expand or collapse them.
+function setSettingsOpen(open) {
+  $('asSettings').hidden = !open;
+  updateSettingsBar();
+}
+// The copy & paste mode replaces the chat log and input with step-by-step instructions.
+function applyAssistantMode() {
+  const manual = prov().kind === 'manual';
+  for (const id of ['asLog', 'asQuick', 'asForm']) $(id).hidden = manual;
+  $('asNew').hidden = manual;
+  $('asBridge').hidden = !manual;
+  if (manual) renderBridge();
+}
+function updateSettingsBar() {
+  const bar = $('asSettingsBar');
+  if (!bar) return;
+  const open = !$('asSettings').hidden;
+  const ready = isReady();
+  bar.classList.toggle('warn', !ready);
+  bar.innerHTML = '';
+  bar.append('⚙', h('span', { class: 'sb-main' }, prov().kind === 'manual' ? [h('strong', {}, prov().label)] : ready ? [h('strong', {}, prov().label), ' · ', cfg().model, asst.settings.tools ? '' : ' · chat only'] : 'Settings incomplete: choose a provider, model and key'), open ? '▾' : '▸');
 }
 
 async function loadModelList(btn) {
@@ -487,8 +524,9 @@ async function loadSdk() {
 // ---------- conversation loop ----------
 async function sendUser(text) {
   text = (text || '').trim();
-  if (!text || asst.busy) return;
-  if (!isReady()) { $('asSettings').hidden = false; toast('Complete the assistant settings first'); return; }
+  if (!text || asst.busy || prov().kind === 'manual') return;
+  if (!isReady()) { setSettingsOpen(true); toast('Complete the assistant settings first'); return; }
+  setSettingsOpen(false);
   if (asst.messages.length && asst.convProvider !== asst.settings.provider) {
     asst.messages = []; asst.lastSentYaml = null;
     asLog(h('div', { class: 'msg note' }, 'Provider changed, so a new conversation starts here.'));
@@ -563,10 +601,11 @@ function setBusy(b) {
 
 function initAssistant() {
   renderAsSettings();
-  $('asSettings').hidden = isReady();
+  setSettingsOpen(!isReady());
+  initBridge();
   renderQuick();
   renderAsEmpty();
-  $('asSettingsBtn').addEventListener('click', () => ($('asSettings').hidden = !$('asSettings').hidden));
+  $('asSettingsBar').addEventListener('click', () => setSettingsOpen($('asSettings').hidden));
   $('asNew').addEventListener('click', () => { if (asst.busy) return; asst.messages = []; asst.lastSentYaml = null; renderAsEmpty(true); });
   $('asStop').addEventListener('click', () => { if (asst.abort) asst.abort(); });
   $('asForm').addEventListener('submit', e => { e.preventDefault(); sendUser($('asInput').value); });

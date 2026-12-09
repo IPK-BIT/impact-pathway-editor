@@ -36,6 +36,7 @@ The optional AI assistant needs a connection to the model provider you choose (s
 - **Check** runs the rules of the skill's `scripts/validate.py` live, plus hints based on the interview rules (an output worded like an indicator, an outcome without `change_in`, `;` in an outcome that may mix two changes, entries without indicators or evidence).
 - **YAML tab**: edit the raw YAML and apply it.
 - **Export** the graph as PNG (2×) or SVG.
+- **Panels**: show or hide the *Details* and *Assistant* panels with the buttons in the toolbar or their ×. Drag the edge of a panel to resize it, and double-click the edge to reset its width. The assistant's settings fold into one line; click it to open them.
 - **Undo / redo** with Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Save with Ctrl/Cmd+S.
 
 ## Assistant (optional)
@@ -46,6 +47,27 @@ message. If the model supports tool calling, the assistant changes the graph dir
 links entries, adds indicators and evidence, sets metadata, validates, opens examples). All of its changes in one
 turn can be undone in one step. For models without tool calling, untick *Let the assistant edit the graph*; the
 assistant then suggests changes in the chat.
+
+### Without an API key: copy & paste with any chat
+
+This is the default. Choose *Copy & paste with any chat (no API key)* in the assistant settings. It works with any
+chat you already have access to, for example [GWDG Chat AI](https://chat-ai.academiccloud.de/) with an
+Academic Cloud login, claude.ai or ChatGPT.
+
+1. *Copy prompt* copies the skill, the schema, the examples and the current pathway (about 40k characters),
+   followed by a starting request such as "Interview me".
+2. Paste it into the chat and answer its questions there.
+3. Whenever a reply changes the pathway, it ends with one YAML block. Copy the reply, or only that block, and press
+   **Ctrl/Cmd+V anywhere in the editor**. The graph updates and highlights the entries that were added or changed.
+   Undo with Ctrl/Cmd+Z. With *Import automatically* switched on, it is enough to copy the reply and switch back to
+   the editor tab; the browser asks once for permission to read the clipboard.
+4. If you change the graph yourself, *Copy update for the chat* copies the current version for the chat, so it
+   continues from there.
+
+Pasting a chat reply with Ctrl/Cmd+V works in every mode: the editor uses the last YAML block in the pasted text.
+A block that contains only `pathway:` keeps the overview from the editor.
+
+### With an API key or a local model
 
 Choose a provider in ⚙:
 

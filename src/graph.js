@@ -310,7 +310,7 @@ function initGraphEvents() {
   });
   host.addEventListener('dblclick', e => {
     const g = e.target.closest('.node');
-    if (g) { select({ kind: 'node', id: g.dataset.id }); setTimeout(() => { const t = document.querySelector('#tab-selection textarea'); if (t) t.focus(); }, 0); }
+    if (g) { setPanel('inspector', true); select({ kind: 'node', id: g.dataset.id }); setTimeout(() => { const t = document.querySelector('#tab-selection textarea'); if (t) t.focus(); }, 0); }
   });
   host.addEventListener('wheel', e => {
     if (!e.ctrlKey && !e.metaKey) return;

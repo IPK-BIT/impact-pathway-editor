@@ -51,13 +51,12 @@ function initToolbar() {
     zoomin: () => setZoom(view.zoom * 1.15),
     zoomout: () => setZoom(view.zoom / 1.15),
     zoomfit: zoomFit,
-    check: () => setTab('check'),
+    check: () => { setPanel('inspector', true); setTab('check'); },
+    details: () => setPanel('inspector', document.getElementById('inspector').hidden),
     assistant: () => {
-      const a = document.getElementById('assistant');
-      a.hidden = !a.hidden;
-      document.getElementById('assistantToggle').classList.toggle('on', !a.hidden);
-      localStorage.setItem('ipe.assistantOpen', a.hidden ? '0' : '1');
-      if (!a.hidden) document.getElementById('asInput').focus();
+      const open = document.getElementById('assistant').hidden;
+      setPanel('assistant', open);
+      if (open) document.getElementById('asInput').focus();
     },
   };
   document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => actions[b.dataset.act]()));
@@ -66,7 +65,7 @@ function initToolbar() {
   for (const name of Object.keys(DATA.examples)) ex.append(h('option', { value: name }, name));
   ex.addEventListener('change', () => { if (ex.value) loadText(DATA.examples[ex.value], ex.value); ex.value = ''; });
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-  if (localStorage.getItem('ipe.assistantOpen') === '1') actions.assistant();
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => setPanel(b.dataset.close, false)));
 
   // drag & drop a YAML file anywhere
   window.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragover'); });
@@ -85,7 +84,58 @@ function initToolbar() {
   });
 }
 
+// ---------- side panels: show/hide and resize ----------
+const PANELS = { inspector: { toggle: 'detailsToggle', width: 390, min: 260 }, assistant: { toggle: 'assistantToggle', width: 400, min: 280 } };
+const panelState = (() => {
+  const saved = JSON.parse(localStorage.getItem('ipe.layout') || '{}');
+  const st = {};
+  for (const [k, p] of Object.entries(PANELS)) st[k] = { width: p.width, open: k === 'inspector' || localStorage.getItem('ipe.assistantOpen') === '1', ...(saved[k] || {}) };
+  return st;
+})();
+function applyPanels() {
+  for (const k of Object.keys(PANELS)) {
+    const el = document.getElementById(k), st = panelState[k];
+    el.hidden = !st.open;
+    el.style.width = st.width + 'px';
+    document.querySelector(`.resizer[data-panel="${k}"]`).hidden = !st.open;
+    document.getElementById(PANELS[k].toggle).classList.toggle('on', st.open);
+  }
+}
+function savePanels() { localStorage.setItem('ipe.layout', JSON.stringify(panelState)); }
+function setPanel(k, open) {
+  if (panelState[k].open === open) return;
+  panelState[k].open = open;
+  applyPanels(); savePanels();
+}
+function initPanels() {
+  applyPanels();
+  let drag = null;
+  document.querySelectorAll('.resizer').forEach(r => {
+    r.addEventListener('mousedown', e => {
+      e.preventDefault();
+      const k = r.dataset.panel;
+      drag = { k, r, x0: e.clientX, w0: document.getElementById(k).offsetWidth };
+      r.classList.add('active'); document.body.classList.add('resizing');
+    });
+    r.addEventListener('dblclick', () => { panelState[r.dataset.panel].width = PANELS[r.dataset.panel].width; applyPanels(); savePanels(); });
+  });
+  window.addEventListener('mousemove', e => {
+    if (!drag) return;
+    // keep at least 320 px for the graph
+    const others = Object.keys(PANELS).filter(k => k !== drag.k && panelState[k].open).reduce((a, k) => a + document.getElementById(k).offsetWidth, 0);
+    const max = Math.max(PANELS[drag.k].min, window.innerWidth - others - 320);
+    panelState[drag.k].width = Math.round(Math.max(PANELS[drag.k].min, Math.min(max, drag.w0 - (e.clientX - drag.x0))));
+    document.getElementById(drag.k).style.width = panelState[drag.k].width + 'px';
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag.r.classList.remove('active'); document.body.classList.remove('resizing');
+    drag = null; savePanels();
+  });
+}
+
 function boot() {
+  initPanels();
   document.getElementById('appVersion').textContent = DATA.version || '';
   initToolbar();
   initGraphEvents();
@@ -97,10 +147,11 @@ function boot() {
   }
   if (!restored) { const first = Object.keys(DATA.examples).find(k => k.includes('summer')) || Object.keys(DATA.examples)[0]; const { d } = parseYaml(DATA.examples[first]); doc = d; }
   emitChange({ full: true });
+  renderBridge();
   setTab('overview');
   requestAnimationFrame(zoomFit);
   if (restored) toast('Restored your last pathway from this browser');
 }
 // handle for the browser console and for tests
-window.IPE = { get doc() { return doc; }, ops, mutate, validate, toYaml, parseYaml, loadText, runTool, renderMarkdown, renderSvg, computeLayout, select, undo, redo, addNodeUI, exportPng, exportSvg };
+window.IPE = { get doc() { return doc; }, ops, mutate, validate, toYaml, parseYaml, loadText, runTool, renderMarkdown, renderSvg, computeLayout, select, undo, redo, addNodeUI, exportPng, exportSvg, bridgePrompt, extractPathway, importFromChat };
 boot();
