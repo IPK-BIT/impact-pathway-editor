@@ -51,14 +51,8 @@ function emptyDoc() {
 // Migration steps between schema versions, as in the skill's scripts/migrate.py.
 // Each step changes the document, records what it did and returns the version it reached.
 const MIGRATIONS = {
-  '0.9': (d, changes) => {
-    const m = d.service_activity_metadata;
-    if (m.type === 'training_materials' && m.category === 'training') {
-      m.category = 'training_material';
-      changes.push('category training → training_material (type training_materials moved in 0.10)');
-    }
-    return '0.10';
-  },
+  '0.9': () => '0.10', // the category fix and missing ids are applied to every file in normalizeDoc
+
   // 0.10 -> 0.11: indicator ids and the move of the data attributes to evidence happen in
   // liftIndicators, which runs on every load (see normalizeDoc).
   '0.10': () => '0.11',
@@ -126,7 +120,9 @@ function liftIndicators(d, changes = [], only = null) {
 function compoundIndicator(i) {
   const outside = t => { let out = '', depth = 0; for (const ch of String(t ?? '')) { if ('(['.includes(ch)) depth++; else if (')]'.includes(ch) && depth) depth--; else if (!depth) out += ch; } return out; };
   for (const key of ['name', 'unit']) {
-    const m = /\s(and|plus|&)\s|\s?\/\s?|;/i.exec(outside(i[key]));
+    let text = outside(i[key]);
+    if (key === 'unit') text = text.replace(/\s?\/\s?/g, ' per '); // in a unit, "/" is a rate ("EUR / user")
+    const m = /\s(and|plus|&)\s|\s?\/\s?|;/i.exec(text);
     if (m) return `${key} contains \`${m[0].trim()}\``;
   }
   return null;
@@ -169,6 +165,11 @@ function normalizeDoc(d) {
   d.schema_version = v; // an unknown version is kept as it is; the check reports it
   if (v === S.version) liftIndicators(d, changes);
   const meta = d.service_activity_metadata;
+  // like migrate.py, which also repairs files already at the current version
+  if (meta.type === 'training_materials' && meta.category === 'training') {
+    meta.category = 'training_material';
+    changes.push('category training → training_material (type training_materials moved in 0.10)');
+  }
   const renamed = (S.renamed_types || {})[meta.type];
   if (renamed) { changes.push(`type ${meta.type} → ${renamed} (renamed)`); meta.type = renamed; }
   if (!meta.id && meta.title) meta.id = slugify(meta.title);
