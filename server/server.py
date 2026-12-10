@@ -75,20 +75,27 @@ def upstream(path, data=None):
     return urllib.request.urlopen(req, timeout=TIMEOUT)
 
 
+def matches(model, pat):
+    """Case-insensitive wildcard match. A pattern without "/" also matches the last part of an id
+    with a provider prefix, so "qwen3.8*" matches "vllm/Qwen/Qwen3.8-27B"."""
+    m, pat = model.lower(), pat.lower()
+    return fnmatch.fnmatchcase(m, pat) or ("/" not in pat and fnmatch.fnmatchcase(m.rsplit("/", 1)[-1], pat))
+
+
 def pick_models(available):
     """Apply LLM_MODELS and LLM_DEFAULT_MODEL to the provider's model list (None = unknown)."""
     if available is None:  # provider not reachable: use the literal names from the configuration
         offered = [m for m in MODEL_PATTERNS + DEFAULT_PATTERNS if "*" not in m and "?" not in m]
     elif MODEL_PATTERNS:   # in the order of LLM_MODELS, each pattern may match several models
-        offered = [m for pat in MODEL_PATTERNS for m in available if fnmatch.fnmatchcase(m.lower(), pat.lower())]
+        offered = [m for pat in MODEL_PATTERNS for m in available if matches(m, pat)]
     else:
         offered = list(available)
     offered = list(dict.fromkeys(offered))
     if available is not None:  # the default may be any model of the provider, not only LLM_MODELS
         for pat in DEFAULT_PATTERNS:
-            extra = [m for m in available if fnmatch.fnmatchcase(m.lower(), pat.lower())]
+            extra = [m for m in available if matches(m, pat)]
             offered = [m for m in extra[:1] if m not in offered] + offered
-    default = next((m for pat in DEFAULT_PATTERNS for m in offered if fnmatch.fnmatchcase(m.lower(), pat.lower())), offered[0] if offered else "")
+    default = next((m for pat in DEFAULT_PATTERNS for m in offered if matches(m, pat)), offered[0] if offered else "")
     return offered, default
 
 
@@ -115,7 +122,7 @@ def refresh_models(first=False):
         log(f"model list changed · models: {', '.join(MODELS) or '(none)'} · default: {DEFAULT_MODEL or '(none)'}")
     if available is not None and MODEL_PATTERNS:
         for pat in MODEL_PATTERNS + DEFAULT_PATTERNS:
-            if not any(fnmatch.fnmatchcase(m.lower(), pat.lower()) for m in available):
+            if not any(matches(m, pat) for m in available):
                 log(f"warning: {pat!r} matches no model of the provider")
 
 

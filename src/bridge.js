@@ -26,6 +26,7 @@ Rules for this conversation:
 - Keep existing ids. Give new entries the next free id of their stage: in-N, act-N, out-N, oc-N, im-N. New indicators get the next free ind-N (unique in the file); evidence points to its indicators with indicator_ref.
 - The files and scripts named in the skill are not available here. The schema, the example index and the example pathways are included below. Instead of running scripts/validate.py, check the rules yourself; the editor also checks the pathway when I import it. You cannot create Excel files here.
 - Keep your replies short: summarise what you changed in a sentence or two, then ask the next question.
+- Offer choices as the numbered checklist of references/choices.md. Leave out the \`\`\`choices block: this chat cannot show it as a form.
 - Answer in my language. Field names and list values stay in English.
 
 # Skill: impact-pathway-interview
@@ -39,6 +40,11 @@ ${DATA.schema_md}
 # references/index.md
 
 ${DATA.index_md}
+${DATA.choices_md ? `
+# references/choices.md
+
+${DATA.choices_md}
+` : ''}
 
 # Example pathways
 

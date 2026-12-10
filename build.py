@@ -62,6 +62,7 @@ def main():
         "schema": json.loads(read(ref / "schema.json")),
         "schema_md": read(ref / "schema.md"),
         "index_md": read(ref / "index.md"),
+        "choices_md": read(ref / "choices.md") if (ref / "choices.md").is_file() else "",
         "skill_md": read(skill / "SKILL.md"),
         "examples": examples,
         "version": version,

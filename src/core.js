@@ -3,6 +3,9 @@ const DATA = window.__IPE_DATA__;
 const S = DATA.schema;
 const L = S.lists;
 const TYPES = S.types;
+// one-line description per list value (schema 0.11+, skill "value_descriptions")
+const VALUE_DESC = S.value_descriptions || {};
+const listDescOf = values => { const k = Object.keys(L).find(x => L[x] === values); return (k && VALUE_DESC[k]) || {}; };
 const STAGES = ['inputs', 'activities', 'outputs', 'outcomes', 'impacts'];
 const STAGE_LABEL = { inputs: 'Inputs', activities: 'Activities', outputs: 'Outputs', outcomes: 'Outcomes', impacts: 'Impacts' };
 const STAGE_SINGULAR = { inputs: 'input', activities: 'activity', outputs: 'output', outcomes: 'outcome', impacts: 'impact' };
@@ -99,8 +102,11 @@ function liftIndicators(d, changes = [], only = null) {
         || (inds.length === 1 && evs.length === 1 && free.length ? evs[0] : null)
         || evs.find(e => added.has(e) && sameData(dataOf(e), attrs));
       if (!target) {
-        const desc = String(attrs.data_source || `Data for ${i.name}`);
-        target = { description: desc.charAt(0).toUpperCase() + desc.slice(1) };
+        const src = String(attrs.data_source || `Data for ${i.name}`);
+        let desc = src.charAt(0).toUpperCase() + src.slice(1);
+        // keep descriptions apart (as migrate.py does): the Excel template matches evidence by description
+        if (evs.some(e => String(e.description || '').toLowerCase() === desc.toLowerCase())) desc = `${desc} (for ${i.name})`;
+        target = { description: desc };
         evs.push(target); added.add(target);
         changes.push(`${st} ${n.id}: new evidence "${trunc(target.description, 40)}" for the data of ${i.id}`);
       } else changes.push(`${st} ${n.id}: data of ${i.id} moved to evidence "${trunc(target.description, 40)}"`);

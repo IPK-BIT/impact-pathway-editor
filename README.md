@@ -59,7 +59,12 @@ assistant then suggests changes in the chat.
 
 When the assistant wants you to choose (a category, a type, suggested outcomes or indicators…), it shows the options as a
 small form in the chat: click one option, or tick several and press *Send*; you can always write your own answer instead.
-If a model lists options as plain text at the end of a question, the editor offers them as checkboxes too.
+The options come from the skill's `references/choices.md`: with tool calling, the assistant uses the
+`ask_user` tool; without it, the model writes a `choices` block, which the editor shows as the same form. Where the order
+matters (e.g. the main purpose first), the form numbers the options in the order you tick them. If a model lists options
+as plain text at the end of a question, the editor offers them as checkboxes too.
+
+Value lists in the *Details* panel show the one-line description of every value (from the skill's `schema.json`).
 
 ### Without an API key: copy & paste with any chat
 
@@ -132,7 +137,7 @@ docker run -d --name impact-pathway-editor -p 8080:8080 \
 |---|---|---|
 | `LLM_BASE_URL` | – | Base URL of the OpenAI-compatible API (the part before `/chat/completions`). Without it the editor is served without a provided assistant. |
 | `LLM_API_KEY` | – | Sent as `Authorization: Bearer …` to the provider. |
-| `LLM_MODELS` | all models of the provider | Comma-separated model ids users may choose, in this order; `*` is a wildcard (`qwen3.8*,gemma*`). Other models are refused. |
+| `LLM_MODELS` | all models of the provider | Comma-separated model ids users may choose, in this order; `*` is a wildcard, case is ignored, and a pattern without `/` also matches the part after a provider prefix (`qwen3.8*` matches `vllm/Qwen/Qwen3.8-27B`). Other models are refused. |
 | `LLM_DEFAULT_MODEL` | first offered model | Model selected for users who have not picked one themselves; may contain `*`, and may list fallbacks (`qwen3.8*,qwen3*`). |
 | `LLM_MODELS_REFRESH` | `600` | How often (seconds) the provider's model list is read again; `0` = only at start-up. |
 | `LLM_LABEL`, `LLM_NOTE` | generic text | Name of the provider in ⚙, and the note shown under *About this provider*. |

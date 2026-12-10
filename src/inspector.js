@@ -28,7 +28,9 @@ function textInput(obj, key, uid, { multiline = false, rows = 3, placeholder = '
 }
 function selectInput(obj, key, uid, values, { emptyLabel = '—' } = {}) {
   const cur = obj[key];
-  const el = h('select', { class: 'full' }, opt('', emptyLabel, cur ?? ''), values.map(v => opt(v, v, cur)));
+  const desc = listDescOf(values);
+  const el = h('select', { class: 'full' }, opt('', emptyLabel, cur ?? ''), values.map(v => opt(v, desc[v] ? `${v} – ${desc[v]}` : v, cur)));
+  if (desc[cur]) el.title = desc[cur];
   if (cur != null && !values.includes(cur)) el.append(opt(cur, `${cur} (not in list)`, cur));
   el.addEventListener('change', () => mutate(() => setKey(obj, key, el.value), { key: uid + '.' + key, keepInspector: true }));
   return el;
@@ -36,12 +38,13 @@ function selectInput(obj, key, uid, values, { emptyLabel = '—' } = {}) {
 // Ordered list of values, either from a fixed list or free text. The first one can be marked as main.
 function chipList(obj, key, uid, values, { markFirst = false, placeholder = 'add…' } = {}) {
   const wrapEl = h('div', { class: 'chips' });
+  const desc = values ? listDescOf(values) : {};
   const render = () => {
     wrapEl.innerHTML = '';
     const cur = obj[key] || [];
     cur.forEach((v, i) => {
       const bad = values && !values.includes(v);
-      wrapEl.append(h('span', { class: 'chip' + (markFirst && i === 0 ? ' main' : ''), title: markFirst && i === 0 ? 'main (first)' : bad ? 'not in the value list' : '' },
+      wrapEl.append(h('span', { class: 'chip' + (markFirst && i === 0 ? ' main' : ''), title: [markFirst && i === 0 ? 'main (first)' : bad ? 'not in the value list' : '', desc[v]].filter(Boolean).join(' · ') },
         (bad ? '⚠ ' : '') + v,
         markFirst && i > 0 ? h('button', { title: 'make main (move first)', onclick: () => { mutate(() => { const a = [...cur]; a.splice(i, 1); a.unshift(v); obj[key] = a; }, { keepInspector: true }); render(); } }, '↑') : null,
         h('button', { title: 'remove', onclick: () => { mutate(() => setKey(obj, key, cur.filter((_, j) => j !== i)), { keepInspector: true }); render(); } }, '×')));
@@ -49,7 +52,7 @@ function chipList(obj, key, uid, values, { markFirst = false, placeholder = 'add
     if (values) {
       const left = values.filter(v => !cur.includes(v));
       if (left.length) {
-        const s = h('select', {}, opt('', '+ add'), left.map(v => opt(v)));
+        const s = h('select', {}, opt('', '+ add'), left.map(v => opt(v, desc[v] ? `${v} – ${desc[v]}` : v)));
         s.addEventListener('change', () => { if (s.value) { mutate(() => (obj[key] = [...cur, s.value]), { keepInspector: true }); render(); } });
         wrapEl.append(s);
       }

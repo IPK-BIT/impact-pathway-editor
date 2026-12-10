@@ -117,6 +117,7 @@ function systemPrompt(toolsOn = true) {
     DATA.skill_md.replace(/^---[\s\S]*?---\s*/, ''),
     '\n\n# references/schema.md\n\n' + DATA.schema_md,
     '\n\n# references/index.md\n\n' + DATA.index_md,
+    DATA.choices_md ? '\n\n# references/choices.md\n\n' + DATA.choices_md : '',
     `\n\n# You are running inside the Impact Pathway Editor
 
 The person works in a browser-based graph editor that shows the pathway as five columns (inputs → activities → outputs → outcomes → impacts) with links. This changes how you apply the skill above:
@@ -131,13 +132,13 @@ The person works in a browser-based graph editor that shows the pathway as five 
 - You can make several tool calls in one reply. Add entries in pathway order (inputs before activities, activities before outputs, …), so that the entries you link to already exist. Pass the links when you add an entry: \`receives_from\` with ids from the previous stage, \`contributes_to\` with ids from the next stage.
 - Each add_entry result gives the new id. Use it; do not add the same entry again. If you are unsure about the ids, call get_pathway.
 - Keep replies short and leave out long explanations, so that they are not cut off.
-- When the person should choose from options (category, type, purpose, stakeholders, list values, your suggestions for entries or indicators), call \`ask_user\` with the options instead of writing them as a list. Use multiple: true when several can apply. One question per call.
+- Offer choices as references/choices.md describes, but with the tool \`ask_user\` instead of the numbered checklist and the choices block: it shows the same options as a form and returns the answer. One question per call.
 - Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".
 - Ids of entries (in-1, act-1, …) and of indicators (ind-1, …) are assigned by the editor. Do not invent or change ids; use the ids that the tools return and that the YAML shows. Link an evidence to its indicators with indicator_ref.
 - The editor sets schema_version itself and lifts older files when they are loaded, so you never need scripts/migrate.py here.`,
     toolsOn ? '' : `\n\n# No editing tools in this session
 
-Tool calling is switched off, so you cannot change the pathway yourself and none of the tools named above are available. Suggest each change in the chat in plain words, so the person can make it in the graph. For bigger changes, you may give a YAML snippet that they can paste into the YAML tab.`,
+Tool calling is switched off, so you cannot change the pathway yourself and none of the tools named above are available. Offer choices with the numbered checklist and the choices block of references/choices.md; the editor shows the block as a form. Suggest each change in the chat in plain words, so the person can make it in the graph. For bigger changes, you may give a YAML snippet that they can paste into the YAML tab.`,
   ].join('');
 }
 
@@ -170,11 +171,17 @@ const TOOLS = [
       description: { type: 'string' }, type: { type: 'string', enum: L.evidence_type }, link: { type: 'string' },
       data_source: { type: 'string' }, collection_method: { type: 'string', enum: L.collection_method }, availability: { type: 'string', enum: L.availability },
       effort: { type: 'string', enum: L.effort }, limitations: { type: 'string', description: 'Weaknesses of the data, e.g. self-reporting.' } }, required: ['description'] } }, required: ['entry_id', 'evidence'] } },
-  { name: 'ask_user', description: 'Ask the person one question with answer options they can click, instead of listing the options in your text. Use it whenever the person should choose from a list: category, type, purpose, stakeholders, change_in, impact_area, or your suggestions for entries, indicators and evidence. Set multiple to true when several options can apply. The person can also write their own answer. Returns the answer; wait for it before you continue. Put any explanation in your text before the call, not the options.',
+  { name: 'ask_user', description: 'Offer a choice (references/choices.md) as a form the person can click, and wait for the answer, which this tool returns. In this editor, use it instead of writing the numbered checklist and the choices block. Same fields as a choices block. One question per call; put the explanation of the field in your text before the call.',
     input_schema: { type: 'object', properties: {
       question: { type: 'string' },
-      options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string', description: 'Short answer option, e.g. a list value or a suggested entry.' }, description: { type: 'string', description: 'Optional one-line explanation.' } }, required: ['label'] } },
-      multiple: { type: 'boolean', description: 'true if the person may pick several options.' },
+      options: { type: 'array', items: { type: 'object', properties: {
+        value: { type: 'string', description: 'What goes into the pathway (a list value or a suggested text).' },
+        label: { type: 'string', description: 'What the person sees; defaults to value.' },
+        hint: { type: 'string', description: 'One short line: the value description from the schema, or which example a suggestion comes from.' },
+        recommended: { type: 'boolean' } }, required: ['value'] } },
+      multi: { type: 'boolean', description: 'true for list fields (purpose, stakeholders, output_kinds) and for picking several suggestions.' },
+      ordered: { type: 'boolean', description: 'true only where the order matters (purpose: the first is the main purpose).' },
+      other: { type: 'boolean', description: 'false for fixed value lists that allow no other value; default true.' },
     }, required: ['question', 'options'] } },
   { name: 'select_entry', description: 'Select and scroll to an entry in the graph so the person sees what you are talking about.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'get_example', description: 'Return the full YAML of an example pathway from references/examples.', input_schema: { type: 'object', properties: { name: { type: 'string', enum: Object.keys(DATA.examples) } }, required: ['name'] } },
@@ -547,8 +554,8 @@ function editorStateBlock() {
   // A short reminder at the end of the context: smaller models follow it much better than the same
   // rules in the long system prompt.
   const reminder = asst.settings.tools
-    ? '\n<reminder>Write everything the person just told you into the pathway now (set_metadata, add_entry, …), including title and description. Then ask exactly one question. If it has answer options, call ask_user instead of writing a list.</reminder>'
-    : '\n<reminder>Ask exactly one question per reply.</reminder>';
+    ? '\n<reminder>Write everything the person just told you into the pathway now (set_metadata, add_entry, …), including title and description. Then ask exactly one question, explained in plain words. If it has answer options, call ask_user instead of writing a list.</reminder>'
+    : '\n<reminder>Ask exactly one question per reply, explained in plain words. Offer answer options as a checklist with a choices block.</reminder>';
   return `<editor_state>\n<selected_entry>${sel}</selected_entry>\n${body}\n</editor_state>${reminder}`;
 }
 
@@ -727,7 +734,7 @@ async function sendUser(text) {
   text = (text || '').trim();
   if (text && asst.pendingAsk) { $('asInput').value = ''; asst.pendingAsk.answer(text); return; } // answers the open question
   if (!text || asst.busy || prov().kind === 'manual') return;
-  document.querySelectorAll('#asLog .ask.suggest:not(.done)').forEach(f => closeAsk(f));
+  document.querySelectorAll('#asLog .ask.suggest:not(.done), #asLog .ask.inline:not(.done)').forEach(f => closeAsk(f));
   if (!isReady()) { setSettingsOpen(true); toast('Complete the assistant settings first'); return; }
   setSettingsOpen(false);
   if (asst.messages.length && asst.convProvider !== asst.settings.provider) {
@@ -752,7 +759,7 @@ async function sendUser(text) {
       thinkEl.lastChild.textContent = t.length > 4000 ? '…' + t.slice(-4000) : t;
       $('asLog').scrollTop = $('asLog').scrollHeight;
     },
-    text: t => { lastText = t; if (!bubble) view.newBubble(); bubble.innerHTML = renderMarkdown(t); $('asLog').scrollTop = $('asLog').scrollHeight; },
+    text: t => { lastText = t; if (!bubble) view.newBubble(); bubble.innerHTML = renderMarkdown(displayText(t)); $('asLog').scrollTop = $('asLog').scrollHeight; },
   };
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -766,9 +773,12 @@ async function sendUser(text) {
         ? 'The model used up its output limit while thinking, before it answered. Raise “Max. reply length” in ⚙, switch “Thinking” off, or choose an instruct (non-thinking) model.'
         : 'The reply hit the output limit and was cut off.' + (prov().kind === 'openai' ? ' You can raise “Max. reply length” in ⚙.' : '')));
       if (r.stop === 'pause') continue;
+      // choices blocks (references/choices.md) become forms; a plain list at the end of a
+      // question is offered as checkboxes when there is no block
+      const blocks = parseChoices(lastText);
+      blocks.forEach(b => offerForm(b, 'inline'));
       if (!r.calls.length) {
-        // the model listed options in its text instead of calling ask_user: make them clickable
-        const items = r.stop === 'end' ? listChoices(lastText) : null;
+        const items = !blocks.length && r.stop === 'end' ? listChoices(lastText) : null;
         if (items) offerChoices(items);
         break;
       }
@@ -812,13 +822,26 @@ async function sendUser(text) {
   }
 }
 // ---------- clickable answers ----------
+// Choices follow the skill's references/choices.md: {question, multi, ordered, other, options:
+// [{value, label, hint, recommended}]}. They come from the ask_user tool or from a ```choices block
+// in a reply; both are shown with the same form.
+function normChoice(c) {
+  c = c || {};
+  const options = [].concat(c.options || []).map(o => {
+    if (o == null || typeof o !== 'object') return { value: String(o ?? ''), label: String(o ?? '') };
+    const value = String(o.value ?? o.label ?? o.name ?? '');
+    return { value, label: String(o.label ?? value), hint: o.hint ?? o.description, recommended: o.recommended === true };
+  }).filter(o => o.value.trim()).slice(0, 25);
+  const flag = v => v === true || v === 'true';
+  return { question: c.question || null, options, multi: flag(c.multi ?? c.multiple), ordered: flag(c.ordered), other: c.other !== false && c.other !== 'false' };
+}
+const answerText = picked => picked.map(o => o.value === o.label ? o.value : `${o.value} (${o.label})`).join(', ');
+
 // ask_user: shows the question with options and resolves with the answer, which goes back to the
 // model as the tool result. Typing into the normal input also answers it.
-function askUser({ question, options, multiple }) {
-  const opts = [].concat(options || []).map(o => (o && typeof o === 'object') ? { label: String(o.label ?? o.value ?? o.name ?? ''), description: o.description } : { label: String(o ?? '') })
-    .filter(o => o.label.trim()).slice(0, 25);
-  if (!opts.length) throw new Error('options must contain at least one option with a label');
-  multiple = multiple === true || multiple === 'true';
+function askUser(input) {
+  const spec = normChoice(input);
+  if (!spec.options.length) throw new Error('options must contain at least one option with a value or label');
   const yamlBefore = toYaml();
   return new Promise(resolve => {
     const done = (answer, shown) => {
@@ -830,7 +853,9 @@ function askUser({ question, options, multiple }) {
       const changed = toYaml() !== yamlBefore ? `\n\nThe person changed the pathway while answering:\n${editorStateBlock()}` : '';
       resolve(answer + changed);
     };
-    const form = choiceForm(question, opts, multiple, picked => done(`The person answered: ${picked.join('; ')}`, picked.join('\n')));
+    const form = choiceForm(spec, (picked, own) => done(
+      `The person chose: ${answerText(picked) || '(none of the options)'}${spec.ordered && picked.length > 1 ? ' (in this order)' : ''}${own ? `; own answer: ${own}` : ''}`,
+      [...picked.map(o => o.label), own].filter(Boolean).join('\n')));
     asLog(form);
     asst.pendingAsk = { answer: text => done(`The person answered in their own words: ${text}`, text) };
     asst.abort = () => { asst.stopAfterTools = true; done('The person stopped the conversation here without answering.', null); };
@@ -838,35 +863,70 @@ function askUser({ question, options, multiple }) {
     $('asSend').disabled = false;
   });
 }
-// The options as radio buttons (one answer: a click sends it) or checkboxes, plus a free answer.
-function choiceForm(question, opts, multiple, onAnswer, cls = '') {
+// The options as radio buttons (one answer: a click sends it) or checkboxes (with the order of
+// ticking shown when it matters), plus a free answer where allowed.
+function choiceForm(spec, onAnswer, cls = '') {
   const name = 'ask' + Math.random().toString(36).slice(2);
-  const other = h('input', { type: 'text', placeholder: multiple ? 'Something else (optional)…' : 'Or write your own answer…' });
+  const other = spec.other ? h('input', { type: 'text', placeholder: spec.multi ? 'Something else (optional)…' : 'Or write your own answer…' }) : null;
   const send = h('button', { type: 'button', class: 'primary' }, 'Send');
-  const inputs = [];
-  const list = h('div', { class: 'ask-opts' }, opts.map(o => {
-    const inp = h('input', { type: multiple ? 'checkbox' : 'radio', name });
-    inputs.push(inp);
-    if (!multiple) inp.addEventListener('change', () => submit());
-    return h('label', { class: 'ask-opt' }, inp, h('span', {}, o.label, o.description ? h('span', { class: 'muted' }, ' — ' + o.description) : null));
+  const inputs = [], ranks = [];
+  let order = [];
+  const showRanks = () => ranks.forEach((r, i) => { const k = order.indexOf(i); r.textContent = k >= 0 ? String(k + 1) : ''; });
+  const list = h('div', { class: 'ask-opts' }, spec.options.map((o, i) => {
+    const inp = h('input', { type: spec.multi ? 'checkbox' : 'radio', name });
+    const rank = h('span', { class: 'ask-rank' });
+    inputs.push(inp); ranks.push(rank);
+    inp.addEventListener('change', () => {
+      if (!spec.multi) return submit();
+      order = inp.checked ? [...order, i] : order.filter(x => x !== i);
+      if (spec.ordered) showRanks();
+    });
+    return h('label', { class: 'ask-opt' + (o.recommended ? ' rec' : '') }, inp, spec.ordered ? rank : null,
+      h('span', {}, o.label, o.recommended ? h('span', { class: 'ask-recommended' }, ' recommended') : null, o.hint ? h('span', { class: 'muted' }, ' — ' + o.hint) : null));
   }));
   const submit = () => {
-    const picked = opts.filter((_, i) => inputs[i].checked).map(o => o.label);
-    const own = other.value.trim();
-    if (own) picked.push(own);
-    if (!picked.length) { other.focus(); return; }
-    onAnswer(picked);
+    const idx = spec.multi ? order : inputs.map((x, i) => (x.checked ? i : -1)).filter(i => i >= 0);
+    const picked = idx.map(i => spec.options[i]);
+    const own = other ? other.value.trim() : '';
+    if (!picked.length && !own) { (other || send).focus(); return; }
+    onAnswer(picked, own);
   };
   send.addEventListener('click', submit);
-  other.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } });
-  return h('div', { class: 'ask ' + cls }, question ? h('div', { class: 'ask-q' }, question) : null,
-    multiple ? h('div', { class: 'muted ask-hint' }, 'Select all that apply.') : null,
-    list, h('div', { class: 'ask-row' }, other, send));
+  if (other) other.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } });
+  return h('div', { class: 'ask ' + cls }, spec.question ? h('div', { class: 'ask-q' }, spec.question) : null,
+    spec.multi ? h('div', { class: 'muted ask-hint' }, spec.ordered ? 'Select all that apply, the most important first.' : 'Select all that apply.') : null,
+    list, (spec.multi || other) ? h('div', { class: 'ask-row' }, other, send) : null);
 }
 function closeAsk(form) {
   form.classList.add('done');
   form.querySelectorAll('input, button').forEach(x => (x.disabled = true));
 }
+// Forms that answer with a normal message (choices blocks, list fallback).
+function offerForm(spec, cls) {
+  const form = choiceForm(spec, (picked, own) => {
+    closeAsk(form);
+    sendUser([answerText(picked) + (spec.ordered && picked.length > 1 ? ' (in this order)' : ''), own].filter(Boolean).join('; '));
+  }, cls);
+  asLog(form);
+  return form;
+}
+
+// ```choices blocks of the skill (references/choices.md) in a reply.
+const CHOICES_RE = /```choices[^\n]*\n([\s\S]*?)(```|$)/g;
+function parseChoices(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(CHOICES_RE)) {
+    if (m[2] !== '```') continue; // unfinished
+    try { const spec = normChoice(JSON.parse(m[1])); if (spec.options.length) out.push(spec); } catch { /* not valid JSON: leave the text as it is */ }
+  }
+  return out;
+}
+// What the reply shows: without the block, and without the checklist that duplicates it.
+function displayText(t) {
+  if (!/```choices/.test(t)) return t;
+  return t.replace(CHOICES_RE, '').replace(/^\s*[-*]\s*\[[ xX]?\]\s.*$\n?/gm, '').replace(/^.*reply with the numbers.*$\n?/gim, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // A list of short items at the end of a reply that asks a question: offered as checkboxes.
 function listChoices(text) {
   const lines = String(text || '').trim().split('\n');
@@ -883,19 +943,15 @@ function listChoices(text) {
     break;
   }
   const question = lines.slice(Math.max(0, i - 2)).join(' ').includes('?') || lines.slice(-3).join(' ').includes('?');
-  const clean = items.map(t => t.replace(/\*\*|__|`/g, '').trim());
+  const clean = items.map(t => t.replace(/\*\*|__|`/g, '').replace(/^\[[ xX]?\]\s*/, '').trim());
   // a list of questions ("What is your target audience?") is not a list of answers
   if (clean.filter(t => /\?\s*(\(.*\))?\s*$|\?\s/.test(t)).length >= clean.length / 2) return null;
   if (!question || clean.length < 2 || clean.length > 15 || clean.some(t => t.length > 160)) return null;
   return clean;
 }
 function offerChoices(items) {
-  const form = choiceForm(null, items.map(label => ({ label })), true, picked => {
-    closeAsk(form);
-    sendUser(picked.length === 1 ? picked[0] : picked.map(p => '- ' + p).join('\n'));
-  }, 'suggest');
+  const form = offerForm(normChoice({ multi: true, options: items }), 'suggest');
   form.prepend(h('div', { class: 'muted ask-hint' }, 'Pick from the list above, or type an answer below.'));
-  asLog(form);
 }
 
 function toolLabel(input) {

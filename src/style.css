@@ -174,3 +174,7 @@ details.card > summary code { font-size: 11px; white-space: nowrap; }
 .ask.done .ask-opt { cursor: default; }
 .ask.done .ask-opt:hover { background: none; }
 .ask.suggest { border-style: dashed; }
+.ask-rank { min-width: 14px; font-size: 11px; font-weight: 600; color: var(--accent); text-align: center; margin-top: 2px; }
+.ask-opt.rec { background: #f4faf4; }
+.ask-recommended { font-size: 11px; color: #2e7d32; font-weight: 600; }
+.ask.inline { border-color: #f0b79d; }
