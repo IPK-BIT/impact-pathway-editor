@@ -9,6 +9,12 @@ const MAX_TOOL_ROUNDS = 25;
 const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5']);
 
 const PROVIDERS = {
+  // Only shown when the editor is served by its backend (server/server.py), which
+  // answers api/config. In the downloaded file or on a static site it stays hidden.
+  provided: {
+    label: 'Provided by this site', kind: 'openai', needsKey: false, hidden: true, fixedUrl: true,
+    baseUrl: '', defaultModel: '', models: [], note: '',
+  },
   manual: {
     label: 'Copy & paste with any chat (no API key)', kind: 'manual', needsKey: false, defaultModel: '', models: [],
     note: 'Use the skill in a chat you already have access to, e.g. GWDG Chat AI with your Academic Cloud login. You copy a prompt into the chat and paste its answers back into the editor.',
@@ -67,10 +73,34 @@ function loadAsstSettings() {
     if (!c.model) c.model = PROVIDERS[p].defaultModel;
     if (c.baseUrl == null) c.baseUrl = PROVIDERS[p].baseUrl || '';
   }
+  s.explicit = !!raw.provider; // the person chose a provider before
   return s;
+}
+
+// Ask the server whether it provides a model. Fails quietly for file:// and static hosting.
+async function detectProvided() {
+  const s = asst.settings, p = PROVIDERS.provided;
+  let conf = null;
+  if (/^https?:$/.test(location.protocol)) {
+    try {
+      const res = await fetch('api/config', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+      if (res.ok && /json/.test(res.headers.get('content-type') || '')) conf = (await res.json()).provided;
+    } catch { /* no backend */ }
+  }
+  if (conf && conf.defaultModel) {
+    Object.assign(p, { hidden: false, label: conf.label || p.label, note: conf.note || '', models: conf.models || [], defaultModel: conf.defaultModel });
+    const c = s.byProvider.provided;
+    c.baseUrl = new URL('api/v1', location.href).href;
+    c.apiKey = '';
+    if (!c.model || (p.models.length && !p.models.includes(c.model))) c.model = conf.defaultModel;
+    if (!s.explicit) { s.provider = 'provided'; if (conf.tools === false) s.tools = false; }
+  } else if (s.provider === 'provided') {
+    s.provider = 'manual';
+  }
 }
 function saveAsstSettings() {
   const s = JSON.parse(JSON.stringify(asst.settings));
+  delete s.explicit;
   const keys = {};
   for (const [p, c] of Object.entries(s.byProvider)) { keys[p] = c.apiKey || ''; if (!s.remember) delete c.apiKey; }
   sessionStorage.setItem('ipe.keys', JSON.stringify(keys));
@@ -270,8 +300,8 @@ function renderAsSettings() {
   const host = $('asSettings');
   host.innerHTML = '';
   const s = asst.settings, p = prov(), c = cfg();
-  const provSel = h('select', { class: 'full' }, Object.entries(PROVIDERS).map(([k, v]) => opt(k, v.label, s.provider)));
-  provSel.addEventListener('change', () => { s.provider = provSel.value; saveAsstSettings(); renderAsSettings(); renderAsEmpty(); });
+  const provSel = h('select', { class: 'full' }, Object.entries(PROVIDERS).filter(([, v]) => !v.hidden).map(([k, v]) => opt(k, v.label, s.provider)));
+  provSel.addEventListener('change', () => { s.provider = provSel.value; s.explicit = true; saveAsstSettings(); renderAsSettings(); renderAsEmpty(); });
   host.append(field('Provider', provSel));
   if (p.kind === 'manual') {
     host.append(h('details', { class: 'note' }, h('summary', {}, 'About this option'), h('p', {}, p.note, ' Your pathway goes to whichever chat you paste it into.')));
@@ -280,7 +310,7 @@ function renderAsSettings() {
     return;
   }
 
-  if (p.kind === 'openai') {
+  if (p.kind === 'openai' && !p.fixedUrl) {
     const url = h('input', { type: 'text', value: c.baseUrl, placeholder: 'https://…/v1' });
     url.addEventListener('change', () => { c.baseUrl = url.value.trim().replace(/\/+$/, ''); saveAsstSettings(); });
     host.append(field('Base URL', url));
@@ -306,7 +336,7 @@ function renderAsSettings() {
   host.append(h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center;margin-bottom:6px' }, tools, 'Let the assistant edit the graph (needs a model with tool calling)'));
   const remember = h('input', { type: 'checkbox', checked: s.remember });
   remember.addEventListener('change', () => { s.remember = remember.checked; saveAsstSettings(); });
-  host.append(h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center' }, remember, 'Remember API keys in this browser (localStorage). Otherwise they are kept for this tab only.'));
+  if (p.needsKey || p.keyHint) host.append(h('label', { class: 'muted', style: 'display:flex;gap:6px;align-items:center' }, remember, 'Remember API keys in this browser (localStorage). Otherwise they are kept for this tab only.'));
   applyAssistantMode();
   host.append(h('details', { class: 'note' }, h('summary', {}, 'About this provider'),
     h('p', {}, p.note, ' Your pathway is sent along with every message; do not enter data you are not allowed to share with this provider.')));
@@ -601,7 +631,8 @@ function setBusy(b) {
   $('asStatus').textContent = b ? 'working…' : '';
 }
 
-function initAssistant() {
+async function initAssistant() {
+  await detectProvided();
   renderAsSettings();
   setSettingsOpen(!isReady());
   initBridge();

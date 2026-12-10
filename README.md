@@ -25,6 +25,14 @@ web host (e.g. GitHub Pages or an intranet server).
 
 The optional AI assistant needs a connection to the model provider you choose (see [Assistant](#assistant-optional)).
 
+**Or host it with a provided assistant:** the Docker image `ghcr.io/ipk-bit/impact-pathway-editor` serves the
+same editor plus a small backend that holds the API key of an inference provider, so users can use the assistant
+without a key of their own (see [Hosting with a provided assistant](#hosting-with-a-provided-assistant)).
+
+There is only one build of the editor. When the page is served by that backend, it finds the backend
+(`api/config`) and offers *Provided by this site* as an extra provider, selected by default. Opened as a file or
+from a static site such as GitHub Pages, it finds no backend and does not show that option.
+
 ## Using the editor
 
 - **Open / save YAML**: *Open…*, drag a file onto the window, or load a built-in example. *Save YAML* writes the file with keys in schema order and empty fields left out. Fields the editor does not know are kept, and *Check* lists them as hints.
@@ -51,7 +59,7 @@ assistant then suggests changes in the chat.
 
 ### Without an API key: copy & paste with any chat
 
-This is the default. Choose *Copy & paste with any chat (no API key)* in the assistant settings. It works with any
+This is the default (on a hosted instance with a provided assistant, that one is the default). Choose *Copy & paste with any chat (no API key)* in the assistant settings. It works with any
 chat you already have access to, for example [GWDG Chat AI](https://chat-ai.academiccloud.de/) with an
 Academic Cloud login, claude.ai or ChatGPT.
 
@@ -86,6 +94,50 @@ Anthropic SDK is loaded from `esm.sh` the first time you use Claude.
 
 Small local models make noticeably more mistakes with the tools than large hosted models. Check the result with *Check*, and use Undo.
 
+## Hosting with a provided assistant
+
+`server/server.py` (Python standard library only) serves the editor and forwards the assistant's requests to one
+OpenAI-compatible inference provider, for example the [de.NBI Cloud LLM service](https://llm.bi.denbi.de/). The
+API key stays on the server. Users can still pick their own key, a local model or copy & paste in ⚙.
+
+Each release pushes an image to `ghcr.io/ipk-bit/impact-pathway-editor` (tags `1.2.3`, `1.2`, `latest`).
+
+```sh
+docker run -d --name impact-pathway-editor -p 8080:8080 \
+  -e LLM_BASE_URL=https://llm.bi.denbi.de/v1 \
+  -e LLM_API_KEY=… \
+  -e LLM_MODELS=model-a,model-b \
+  -e LLM_LABEL="de.NBI Cloud (provided, no key needed)" \
+  -e LLM_NOTE="Requests go through this site to the de.NBI Cloud in Bielefeld. de.NBI Cloud terms of use apply." \
+  -e TRUST_PROXY=true \
+  ghcr.io/ipk-bit/impact-pathway-editor:latest
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LLM_BASE_URL` | – | Base URL of the OpenAI-compatible API (the part before `/chat/completions`). Without it the editor is served without a provided assistant. |
+| `LLM_API_KEY` | – | Sent as `Authorization: Bearer …` to the provider. |
+| `LLM_MODELS` | all models of the provider | Comma-separated model ids users may choose. Other models are refused. If empty, the list is read from the provider's `/models` once at start-up. |
+| `LLM_DEFAULT_MODEL` | first of `LLM_MODELS` | Model selected for new users. |
+| `LLM_LABEL`, `LLM_NOTE` | generic text | Name of the provider in ⚙, and the note shown under *About this provider*. |
+| `LLM_TOOLS` | `true` | `false` if the models do not support tool calling (the assistant then only chats). |
+| `LLM_MAX_TOKENS` | `8192` | Upper limit for the length of one reply. |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | `20`, `500` | Requests per client IP (one chat turn with tools makes several requests). `0` switches a limit off. |
+| `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so that the client IP is taken from `X-Forwarded-For`. |
+| `PORT` | `8080` | Port inside the container. |
+| `MAX_REQUEST_BYTES`, `LLM_TIMEOUT` | `2000000`, `300` | Request size limit and provider timeout (seconds). |
+
+Things to know before you run it publicly:
+
+- Anyone who can reach the site can use the provided model, within the rate limits. The backend only accepts
+  `POST /api/v1/chat/completions` with the allowed models, caps `max_tokens`, and refuses requests from browser pages
+  on other sites. Put it behind your usual login (e.g. an SSO proxy) if the provider's terms require you to limit
+  access to certain users.
+- The backend does not store or log the content of the chats; it logs one line per request (IP, path, status).
+- Run it behind a TLS-terminating reverse proxy. It must not buffer responses, so that replies stream (the
+  backend sends `X-Accel-Buffering: no` for nginx).
+- Without Docker: `python3 build.py && EDITOR_HTML=impact-pathway-editor.html LLM_BASE_URL=… LLM_API_KEY=… python3 server/server.py`.
+
 ## Development
 
 The HTML file is generated. Do not edit it by hand.
@@ -96,6 +148,7 @@ cd impact-pathway-editor
 python3 build.py                 # writes impact-pathway-editor.html
 ```
 
+- `server/server.py`: the optional backend for hosting with a provided assistant. `Dockerfile` builds the image with it.
 - `src/`: sources. `core.js` holds the model, YAML and validation. `graph.js` holds the SVG graph and export. `inspector.js` holds the side panel. `assistant.js` holds the providers and tools. `main.js` wires everything together. `template.html` and `style.css` hold the page and its styles.
 - `impact-pathway-interview/`: the skill, as a git submodule. `build.py` embeds its `references/schema.json`, `schema.md`, `index.md`, `SKILL.md` and every `references/examples/*.yaml`. New examples appear in the *Examples* menu after a rebuild. Without the submodule, `build.py` looks for `../impact-pathway-interview`, or takes a path: `python3 build.py path/to/skill`.
 - `vendor/js-yaml.min.js`: [js-yaml](https://github.com/nodeca/js-yaml) 4.1.0 (MIT).
@@ -119,7 +172,13 @@ git push origin v1.0.0
 
 The *Release* workflow builds the HTML with that version, attaches it to a new GitHub release and then publishes
 the latest release to GitHub Pages as `index.html` (<https://ipk-bit.github.io/impact-pathway-editor/>).
-Tags with a suffix, such as `v1.1.0-rc.1`, become pre-releases and leave the Pages site unchanged.
+In parallel it builds the Docker image (amd64 and arm64) and pushes it to `ghcr.io/ipk-bit/impact-pathway-editor`.
+Tags with a suffix, such as `v1.1.0-rc.1`, become pre-releases and leave the Pages site and the image tags `latest`
+and `1.2` unchanged.
+
+After the first release, make the image public once: on the repository page, open the package
+*impact-pathway-editor* under *Packages* → *Package settings* → *Change visibility* → *Public* (otherwise
+pulling it needs a login).
 
 One-time setup for GitHub Pages (needs admin rights on the repository):
 
@@ -132,5 +191,5 @@ To publish the latest release again by hand (for example right after enabling Pa
 as *Latest*.
 
 The *Build* workflow builds the file on every push to `main` and on every pull request, and keeps it as a workflow
-artifact. If the skill repository is private, add a repository secret `SUBMODULE_TOKEN` (a token with read access
+artifact. It also checks that the Docker image builds. If the skill repository is private, add a repository secret `SUBMODULE_TOKEN` (a token with read access
 to the skill repository) so that both workflows can check out the submodule.

@@ -150,7 +150,7 @@ function boot() {
   document.getElementById('appVersion').textContent = DATA.version || '';
   initToolbar();
   initGraphEvents();
-  initAssistant();
+  initAssistant().catch(e => console.error(e));
   let restored = false;
   const saved = localStorage.getItem('ipe.doc');
   if (saved) {
@@ -164,5 +164,5 @@ function boot() {
   if (restored) toast('Restored your last pathway from this browser' + (loadNotes.length ? ` · ${loadNotes[0]} (list under Check)` : ''));
 }
 // handle for the browser console and for tests
-window.IPE = { get doc() { return doc; }, ops, mutate, validate, toYaml, parseYaml, loadText, runTool, renderMarkdown, renderSvg, computeLayout, select, undo, redo, addNodeUI, exportPng, exportSvg, bridgePrompt, extractPathway, importFromChat };
+window.IPE = { get doc() { return doc; }, ops, mutate, validate, toYaml, parseYaml, loadText, runTool, renderMarkdown, renderSvg, computeLayout, select, undo, redo, addNodeUI, exportPng, exportSvg, bridgePrompt, extractPathway, importFromChat, asst, sendUser, isReady, cfg };
 boot();

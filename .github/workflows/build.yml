@@ -1,5 +1,6 @@
 # Builds the editor on every push to main and on pull requests, and keeps the
-# HTML file as a downloadable workflow artifact for testing.
+# HTML file as a downloadable workflow artifact for testing. Also checks that the
+# Docker image builds (without pushing it).
 name: Build
 
 on:
@@ -30,3 +31,16 @@ jobs:
         with:
           name: impact-pathway-editor
           path: impact-pathway-editor.html
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
