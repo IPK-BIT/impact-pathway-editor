@@ -92,7 +92,8 @@ async function detectProvided() {
     const c = s.byProvider.provided;
     c.baseUrl = new URL('api/v1', location.href).href;
     c.apiKey = '';
-    if (!c.model || (p.models.length && !p.models.includes(c.model))) c.model = conf.defaultModel;
+    // follow the site's default until the person picks a model themselves (and the model still exists)
+    if (!c.model || !c.modelChosen || (p.models.length && !p.models.includes(c.model))) { c.model = conf.defaultModel; c.modelChosen = false; }
     if (!s.explicit) { s.provider = 'provided'; if (conf.tools === false) s.tools = false; }
   } else if (s.provider === 'provided') {
     s.provider = 'manual';
@@ -430,9 +431,9 @@ function renderAsSettings() {
   sel.addEventListener('change', () => {
     if (sel.value === '__other') { other.hidden = false; other.focus(); return; }
     other.hidden = true;
-    c.model = sel.value; saveAsstSettings(); renderAsEmpty();
+    c.model = sel.value; c.modelChosen = true; saveAsstSettings(); renderAsEmpty();
   });
-  other.addEventListener('change', () => { const v = other.value.trim(); if (v) { c.model = v; saveAsstSettings(); renderAsSettings(); renderAsEmpty(); } });
+  other.addEventListener('change', () => { const v = other.value.trim(); if (v) { c.model = v; c.modelChosen = true; saveAsstSettings(); renderAsSettings(); renderAsEmpty(); } });
   const refresh = p.kind === 'openai' ? h('button', { type: 'button', title: 'Load the models available to you from the server', onclick: () => loadModelList(refresh) }, '↻') : null;
   host.append(field('Model', h('div', { style: 'display:flex;gap:4px' }, sel, refresh), other,
     p.kind === 'openai' ? (models.length ? null : 'Click ↻ to load the models from the server, or choose “Other model id…”.') : null));
@@ -619,15 +620,27 @@ const openaiAdapter = {
     if (c.thinking === 'off') body.chat_template_kwargs = { enable_thinking: false }; // Qwen3 & co. on vLLM / SGLang
     const headers = { 'Content-Type': 'application/json' };
     if (c.apiKey) headers.Authorization = 'Bearer ' + c.apiKey;
-    let res = await fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
-    if (res.status === 400 && body.max_tokens) {
+    const post = () => fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    let res = await post();
+    let err = res.status === 400 ? await res.text() : null;
+    let siteErr = null; try { siteErr = err && JSON.parse(err).error; } catch { /* not JSON */ }
+    if (siteErr && siteErr.code === 'model_not_offered' && asst.settings.provider === 'provided' && siteErr.default && siteErr.default !== body.model) {
+      // the site no longer offers this model (its provider changed the list): switch to the current default
+      Object.assign(PROVIDERS.provided, { models: siteErr.models || [], defaultModel: siteErr.default });
+      asLog(h('div', { class: 'msg note' }, `The model ${body.model} is not offered here any more; switched to ${siteErr.default}.`));
+      c.model = body.model = siteErr.default; c.modelChosen = false;
+      saveAsstSettings(); renderAsSettings();
+      res = await post();
+      err = res.status === 400 ? await res.text() : null;
+    }
+    if (err && body.max_tokens && /max_tokens|max_completion_tokens|context length|maximum context|too large|exceed/i.test(err)) {
       // a limit above what the model allows (context length) is an error on some servers: retry without it
-      const t = await res.text();
-      if (!/max_tokens|max_completion_tokens|context length|maximum context|too large|exceed/i.test(t)) throw new HttpError(400, t);
       asst.noLimit = true;
       delete body.max_tokens;
-      res = await fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+      res = await post();
+      err = res.status === 400 ? await res.text() : null;
     }
+    if (err != null) throw new HttpError(400, err);
     if (!res.ok) throw new HttpError(res.status, await res.text());
     let raw = '', finish = null, started = false, reasoning = '';
     const calls = [];

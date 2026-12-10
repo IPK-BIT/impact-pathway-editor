@@ -15,6 +15,7 @@ Only the standard library is used. Configuration via environment variables
 (see README.md, section "Hosting with the provided assistant").
 """
 import collections
+import fnmatch
 import json
 import os
 import sys
@@ -42,8 +43,13 @@ PORT = env_int("PORT", 8080)
 HTML_PATH = env("EDITOR_HTML", os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
 BASE_URL = env("LLM_BASE_URL").rstrip("/")
 API_KEY = env("LLM_API_KEY")
-MODELS = [m.strip() for m in env("LLM_MODELS").split(",") if m.strip()]
-DEFAULT_MODEL = env("LLM_DEFAULT_MODEL")
+# Both may contain * wildcards ("qwen3.8*"), so that the configuration survives a renamed or
+# updated model at the provider. MODELS and DEFAULT_MODEL hold what is currently offered.
+MODEL_PATTERNS = [m.strip() for m in env("LLM_MODELS").split(",") if m.strip()]
+DEFAULT_PATTERNS = [m.strip() for m in env("LLM_DEFAULT_MODEL").split(",") if m.strip()]
+MODELS_REFRESH = env_int("LLM_MODELS_REFRESH", 600)  # seconds; 0 = only at start-up
+MODELS, DEFAULT_MODEL = [], ""
+models_lock = threading.Lock()
 LABEL = env("LLM_LABEL", "Provided by this site (no key needed)")
 NOTE = env("LLM_NOTE", "The requests go through this site's server to its inference provider.")
 TOOLS = env("LLM_TOOLS", "true").lower() not in ("0", "false", "no", "off")
@@ -69,22 +75,62 @@ def upstream(path, data=None):
     return urllib.request.urlopen(req, timeout=TIMEOUT)
 
 
-def load_models():
-    """Use LLM_MODELS if set, otherwise ask the provider once at start-up."""
+def pick_models(available):
+    """Apply LLM_MODELS and LLM_DEFAULT_MODEL to the provider's model list (None = unknown)."""
+    if available is None:  # provider not reachable: use the literal names from the configuration
+        offered = [m for m in MODEL_PATTERNS + DEFAULT_PATTERNS if "*" not in m and "?" not in m]
+    elif MODEL_PATTERNS:   # in the order of LLM_MODELS, each pattern may match several models
+        offered = [m for pat in MODEL_PATTERNS for m in available if fnmatch.fnmatchcase(m.lower(), pat.lower())]
+    else:
+        offered = list(available)
+    offered = list(dict.fromkeys(offered))
+    if available is not None:  # the default may be any model of the provider, not only LLM_MODELS
+        for pat in DEFAULT_PATTERNS:
+            extra = [m for m in available if fnmatch.fnmatchcase(m.lower(), pat.lower())]
+            offered = [m for m in extra[:1] if m not in offered] + offered
+    default = next((m for pat in DEFAULT_PATTERNS for m in offered if fnmatch.fnmatchcase(m.lower(), pat.lower())), offered[0] if offered else "")
+    return offered, default
+
+
+def fetch_available():
+    try:
+        with upstream("/models") as r:
+            j = json.load(r)
+        return sorted(m["id"] for m in j.get("data", []) if m.get("id"))
+    except Exception as e:  # noqa: BLE001 - report and continue with what we have
+        log("could not load the model list from the provider:", e)
+        return None
+
+
+def refresh_models(first=False):
     global MODELS, DEFAULT_MODEL
-    if ENABLED and not MODELS:
-        try:
-            with upstream("/models") as r:
-                j = json.load(r)
-            MODELS = sorted(m["id"] for m in j.get("data", []) if m.get("id"))
-        except Exception as e:  # noqa: BLE001 - report and continue without a list
-            log("could not load the model list from the provider:", e)
-    if not DEFAULT_MODEL and MODELS:
-        DEFAULT_MODEL = MODELS[0]
-    if ENABLED and not DEFAULT_MODEL:
-        sys.exit("No model available: set LLM_MODELS or LLM_DEFAULT_MODEL")
-    if DEFAULT_MODEL and DEFAULT_MODEL not in MODELS:
-        MODELS.insert(0, DEFAULT_MODEL)
+    available = fetch_available()
+    if available is None and not first:
+        return  # keep the last known list
+    offered, default = pick_models(available)
+    with models_lock:
+        changed = (offered, default) != (MODELS, DEFAULT_MODEL)
+        MODELS, DEFAULT_MODEL = offered, default
+    if changed and not first:
+        log(f"model list changed · models: {', '.join(MODELS) or '(none)'} · default: {DEFAULT_MODEL or '(none)'}")
+    if available is not None and MODEL_PATTERNS:
+        for pat in MODEL_PATTERNS + DEFAULT_PATTERNS:
+            if not any(fnmatch.fnmatchcase(m.lower(), pat.lower()) for m in available):
+                log(f"warning: {pat!r} matches no model of the provider")
+
+
+def load_models():
+    if not ENABLED:
+        return
+    refresh_models(first=True)
+    if not DEFAULT_MODEL:
+        sys.exit("No model available: the provider's model list could not be read, and LLM_MODELS / LLM_DEFAULT_MODEL name no model")
+    if MODELS_REFRESH > 0:
+        def loop():
+            while True:
+                time.sleep(MODELS_REFRESH)
+                refresh_models()
+        threading.Thread(target=loop, daemon=True).start()
 
 
 class RateLimiter:
@@ -193,9 +239,11 @@ class Handler(BaseHTTPRequestHandler):
         if wait:
             return self.error(429, f"Too many requests. Please try again in {wait} seconds, or use your own key or the copy & paste mode.", {"Retry-After": str(wait)})
 
-        model = body.get("model") or DEFAULT_MODEL
-        if model not in MODELS:
-            return self.error(400, f"Model {model!r} is not offered here. Available: {', '.join(MODELS)}")
+        models, default = MODELS, DEFAULT_MODEL
+        model = body.get("model") or default
+        if model not in models:
+            # the editor recognises this code and switches to the current default
+            return self.send(400, {"error": {"code": "model_not_offered", "message": f"Model {model!r} is not offered here (any more). Available: {', '.join(models)}", "default": default, "models": models}})
         body["model"] = model
         body["n"] = 1
         if not TOOLS:

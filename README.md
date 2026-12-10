@@ -120,7 +120,8 @@ Each release pushes an image to `ghcr.io/ipk-bit/impact-pathway-editor` (tags `1
 docker run -d --name impact-pathway-editor -p 8080:8080 \
   -e LLM_BASE_URL=https://llm.bi.denbi.de/v1 \
   -e LLM_API_KEY=… \
-  -e LLM_MODELS=model-a,model-b \
+  -e LLM_MODELS='qwen3.8*,gemma*' \
+  -e LLM_DEFAULT_MODEL='qwen3.8*' \
   -e LLM_LABEL="de.NBI Cloud (provided, no key needed)" \
   -e LLM_NOTE="Requests go through this site to the de.NBI Cloud in Bielefeld. de.NBI Cloud terms of use apply." \
   -e TRUST_PROXY=true \
@@ -131,8 +132,9 @@ docker run -d --name impact-pathway-editor -p 8080:8080 \
 |---|---|---|
 | `LLM_BASE_URL` | – | Base URL of the OpenAI-compatible API (the part before `/chat/completions`). Without it the editor is served without a provided assistant. |
 | `LLM_API_KEY` | – | Sent as `Authorization: Bearer …` to the provider. |
-| `LLM_MODELS` | all models of the provider | Comma-separated model ids users may choose. Other models are refused. If empty, the list is read from the provider's `/models` once at start-up. |
-| `LLM_DEFAULT_MODEL` | first of `LLM_MODELS` | Model selected for new users. |
+| `LLM_MODELS` | all models of the provider | Comma-separated model ids users may choose, in this order; `*` is a wildcard (`qwen3.8*,gemma*`). Other models are refused. |
+| `LLM_DEFAULT_MODEL` | first offered model | Model selected for users who have not picked one themselves; may contain `*`, and may list fallbacks (`qwen3.8*,qwen3*`). |
+| `LLM_MODELS_REFRESH` | `600` | How often (seconds) the provider's model list is read again; `0` = only at start-up. |
 | `LLM_LABEL`, `LLM_NOTE` | generic text | Name of the provider in ⚙, and the note shown under *About this provider*. |
 | `LLM_TOOLS` | `true` | `false` if the models do not support tool calling (the assistant then only chats). |
 | `LLM_MAX_TOKENS` | `16384` | Upper limit for the length of one reply, thinking included (also used when the editor sends none). |
@@ -140,6 +142,13 @@ docker run -d --name impact-pathway-editor -p 8080:8080 \
 | `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so that the client IP is taken from `X-Forwarded-For`. |
 | `PORT` | `8080` | Port inside the container. |
 | `MAX_REQUEST_BYTES`, `LLM_TIMEOUT` | `2000000`, `300` | Request size limit and provider timeout (seconds). |
+
+**When the provider's models change**, the backend notices it at the next refresh: wildcards follow renamed or updated
+models (`qwen3.8*` matches `qwen3.8-27b-instruct-2512` as well), models that are gone are no longer offered, and the
+log says what changed and warns about entries that match nothing. In the editor, users follow the site's default model
+until they choose another one in ⚙. If a user's model disappears, the editor switches to the current default on the next
+message and says so in the chat. If the provider is unreachable at start-up, the backend offers the names from
+`LLM_MODELS` / `LLM_DEFAULT_MODEL` that contain no wildcard.
 
 Things to know before you run it publicly:
 
