@@ -1,5 +1,7 @@
 # Impact Pathway Editor
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25018283.svg)](https://doi.org/10.5281/zenodo.25018283)
+
 A single HTML file for viewing and editing impact pathways (the schema of the
 [impact-pathway-interview](https://github.com/IPK-BIT/impact-pathway-interview) skill) as a graph:
 inputs → activities → outputs → outcomes → impacts.
@@ -8,8 +10,14 @@ inputs → activities → outputs → outcomes → impacts.
 
 There is nothing to install.
 
-**Use it online:** open <https://ipk-bit.github.io/impact-pathway-editor/>. This always shows the latest release.
-It still runs entirely in your browser. Your pathways are not uploaded anywhere, except to the AI provider
+**Use it online (recommended):** open **<https://scorpion.bi.denbi.de/impact-pathway/>**. This instance runs on the
+de.NBI Cloud and includes the AI assistant, ready to use without an API key: requests go through that site to the
+[de.NBI Cloud LLM service](https://llm.bi.denbi.de/) in Bielefeld, and the de.NBI Cloud terms of use apply. The
+editor itself runs in your browser; your pathways are only sent to the assistant when you use it. Your own key, a
+local model and copy & paste are still available in ⚙.
+
+**Or without the provided assistant:** open <https://ipk-bit.github.io/impact-pathway-editor/>. This always shows the
+latest release. It runs entirely in your browser. Your pathways are not uploaded anywhere, except to the AI provider
 you choose if you use the assistant.
 
 **Or use it offline:**
@@ -116,8 +124,8 @@ Small local models make noticeably more mistakes with the tools than large hoste
 ## Hosting with a provided assistant
 
 `server/server.py` (Python standard library only) serves the editor and forwards the assistant's requests to one
-OpenAI-compatible inference provider, for example the [de.NBI Cloud LLM service](https://llm.bi.denbi.de/). The
-API key stays on the server. Users can still pick their own key, a local model or copy & paste in ⚙.
+OpenAI-compatible inference provider, for example the [de.NBI Cloud LLM service](https://llm.bi.denbi.de/) (as on
+<https://scorpion.bi.denbi.de/impact-pathway/>). The API key stays on the server. Users can still pick their own key, a local model or copy & paste in ⚙.
 
 Each release pushes an image to `ghcr.io/ipk-bit/impact-pathway-editor` (tags `1.2.3`, `1.2`, `latest`).
 
@@ -165,6 +173,21 @@ Things to know before you run it publicly:
 - Run it behind a TLS-terminating reverse proxy. It must not buffer responses, so that replies stream (the
   backend sends `X-Accel-Buffering: no` for nginx).
 - Without Docker: `python3 build.py && EDITOR_HTML=impact-pathway-editor.html LLM_BASE_URL=… LLM_API_KEY=… python3 server/server.py`.
+
+## Citation
+
+If you use the editor, please cite it (see [`CITATION.cff`](CITATION.cff); GitHub's *Cite this repository* button
+gives APA and BibTeX):
+
+> 5th BioHackathon Germany, project 'Developing Reusable Impact Pathways for Research Data Services and Activities'.
+> *Impact Pathway Editor*. Zenodo. <https://doi.org/10.5281/zenodo.25018283>
+
+This DOI always points to the latest release. Zenodo gives every release its own DOI as well; to cite the exact
+version you used, take that one from the [Zenodo record](https://doi.org/10.5281/zenodo.25018283).
+
+## License
+
+[GNU Affero General Public License v3.0 or later](LICENSE).
 
 ## Development
 

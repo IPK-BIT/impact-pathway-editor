@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Impact Pathway Editor"
+type: software
+authors:
+  - name: "5th BioHackathon Germany, project 'Developing Reusable Impact Pathways for Research Data Services and Activities'"
+    website: "https://www.denbi.de/de-nbi-events/2051-5th-biohackathon-germany"
+# Concept DOI: always resolves to the latest release on Zenodo.
+# Each release also gets its own DOI there (e.g. v0.2.3: 10.5281/zenodo.25018284).
+doi: "10.5281/zenodo.25018283"
+repository-code: "https://github.com/IPK-BIT/impact-pathway-editor"
+url: "https://scorpion.bi.denbi.de/impact-pathway/"
+license: AGPL-3.0-or-later
