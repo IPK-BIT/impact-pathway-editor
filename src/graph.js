@@ -341,13 +341,20 @@ function showTip(id) {
     const inds = n.indicators || [], evs = n.evidence || [];
     out.push(`<div class="tip-sec">Indicators (${inds.length})</div>`);
     if (!inds.length) out.push('<div class="tip-none">none yet</div>');
+    const nice = v => v && String(v).replace(/_/g, ' ');
+    const name = r => { const i = inds.find(x => x.id === r); return i ? i.name || r : r; };
     for (const i of inds) {
-      const meta = [i.type, i.unit, i.collection_method && i.collection_method.replace(/_/g, ' '), i.availability && i.availability.replace(/_/g, ' '), i.effort && `effort ${i.effort}`].filter(Boolean).join(' · ');
-      out.push(`<div class="tip-item"><strong>${esc(i.name || '(unnamed)')}</strong>${meta ? `<div class="tip-meta">${esc(meta)}</div>` : ''}${i.data_source ? `<div class="tip-meta">source: ${esc(i.data_source)}</div>` : ''}${i.limitations ? `<div class="tip-meta tip-lim">limits: ${esc(i.limitations)}</div>` : ''}</div>`);
+      const meta = [i.type, i.unit].filter(Boolean).join(' · ');
+      const data = evs.filter(e => (e.indicator_ref || []).includes(i.id)).map(e => e.description).filter(Boolean);
+      out.push(`<div class="tip-item"><strong>${esc(i.name || '(unnamed)')}</strong>${meta ? `<div class="tip-meta">${esc(meta)}</div>` : ''}${data.length ? `<div class="tip-meta">data: ${esc(data.join('; '))}</div>` : ''}${i.limitations ? `<div class="tip-meta tip-lim">limits: ${esc(i.limitations)}</div>` : ''}</div>`);
     }
     out.push(`<div class="tip-sec">Evidence (${evs.length})</div>`);
     if (!evs.length) out.push('<div class="tip-none">none yet</div>');
-    for (const e of evs) out.push(`<div class="tip-item">${esc(e.description || '(no description)')}${e.type ? ` <span class="tip-meta">· ${esc(e.type.replace(/_/g, ' '))}</span>` : ''}${e.link ? `<div class="tip-meta">${esc(e.link)}</div>` : ''}</div>`);
+    for (const e of evs) {
+      const meta = [nice(e.collection_method), nice(e.availability), e.effort && `effort ${e.effort}`].filter(Boolean).join(' · ');
+      const refs = (e.indicator_ref || []).map(name);
+      out.push(`<div class="tip-item">${esc(e.description || '(no description)')}${e.type ? ` <span class="tip-meta">· ${esc(nice(e.type))}</span>` : ''}${refs.length ? `<div class="tip-meta">for: ${esc(refs.join('; '))}</div>` : ''}${e.data_source ? `<div class="tip-meta">source: ${esc(e.data_source)}</div>` : ''}${meta ? `<div class="tip-meta">${esc(meta)}</div>` : ''}${e.limitations ? `<div class="tip-meta tip-lim">limits: ${esc(e.limitations)}</div>` : ''}${e.link ? `<div class="tip-meta">${esc(e.link)}</div>` : ''}</div>`);
+    }
   }
   tip.innerHTML = out.join('');
   tip.hidden = false;

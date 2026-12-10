@@ -127,7 +127,7 @@ The person works in a browser-based graph editor that shows the pathway as five 
 - After a series of changes, run \`validate_pathway\` and fix what it reports or tell the person what still needs their input.
 - Keep chat replies short: the graph shows the content, so summarise what you changed in a sentence or two and then ask the next question. One question at a time.
 - Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".
-- Ids are assigned by the editor. Do not invent or change ids; use the ids that the tools return.
+- Ids of entries (in-1, act-1, …) and of indicators (ind-1, …) are assigned by the editor. Do not invent or change ids; use the ids that the tools return and that the YAML shows. Link an evidence to its indicators with indicator_ref.
 - The editor sets schema_version itself and lifts older files when they are loaded, so you never need scripts/migrate.py here.`,
     toolsOn ? '' : `\n\n# No editing tools in this session
 
@@ -149,19 +149,21 @@ const TOOLS = [
       contributes_to: { type: 'array', items: { type: 'string' } },
       receives_from: { type: 'array', items: { type: 'string' } },
     }, required: ['stage', 'description'] } },
-  { name: 'update_entry', description: 'Change fields of an existing entry. Only the given fields change; null removes a field. indicators, evidence, output_kinds and contributes_to are replaced as a whole list. Ids are assigned by the editor and cannot be changed.',
+  { name: 'update_entry', description: 'Change fields of an existing entry. Only the given fields change; null removes a field. indicators, evidence, output_kinds and contributes_to are replaced as a whole list: keep the ids of indicators you keep. Entry and indicator ids are assigned by the editor and cannot be changed. To add one indicator or evidence, prefer add_indicator / add_evidence.',
     input_schema: { type: 'object', properties: { id: { type: 'string' }, fields: OBJ }, required: ['id', 'fields'] } },
   { name: 'delete_entry', description: 'Delete an entry and all links to it.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'link', description: 'Link an entry to an entry in the next stage (adds `to` to contributes_to of `from`).', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } },
   { name: 'unlink', description: 'Remove a link between two entries.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } },
-  { name: 'add_indicator', description: 'Append one indicator to an activity, output, outcome or impact. name and type are required; fill the other fields where you can.',
+  { name: 'add_indicator', description: 'Append one indicator (one value with one unit) to an activity, output, outcome or impact. name and type are required. Returns the indicator id (ind-N) assigned by the editor. Where its data comes from goes into an evidence: call add_evidence with indicator_ref set to this id.',
     input_schema: { type: 'object', properties: { entry_id: { type: 'string' }, indicator: { type: 'object', properties: {
-      name: { type: 'string' }, type: { type: 'string', enum: L.indicator_type }, unit: { type: 'string' }, data_source: { type: 'string' },
-      collection_method: { type: 'string', enum: L.collection_method }, availability: { type: 'string', enum: L.availability }, effort: { type: 'string', enum: L.effort },
-      limitations: { type: 'string' }, catalog_ref: { type: 'string' } }, required: ['name', 'type'] } }, required: ['entry_id', 'indicator'] } },
-  { name: 'add_evidence', description: 'Append one evidence object to an activity, output, outcome or impact.',
+      name: { type: 'string' }, type: { type: 'string', enum: L.indicator_type }, unit: { type: 'string' },
+      limitations: { type: 'string', description: 'Weaknesses of the measure itself.' }, catalog_ref: { type: 'string' } }, required: ['name', 'type'] } }, required: ['entry_id', 'indicator'] } },
+  { name: 'add_evidence', description: 'Append one evidence to an activity, output, outcome or impact: the document, survey or data that shows it. If it supplies the data for indicators of the same entry, list their ids in indicator_ref and fill data_source, collection_method, availability and effort.',
     input_schema: { type: 'object', properties: { entry_id: { type: 'string' }, evidence: { type: 'object', properties: {
-      description: { type: 'string' }, type: { type: 'string', enum: L.evidence_type }, link: { type: 'string' } }, required: ['description'] } }, required: ['entry_id', 'evidence'] } },
+      indicator_ref: { type: 'array', items: { type: 'string' }, description: 'Ids of indicators of the same entry (ind-N).' },
+      description: { type: 'string' }, type: { type: 'string', enum: L.evidence_type }, link: { type: 'string' },
+      data_source: { type: 'string' }, collection_method: { type: 'string', enum: L.collection_method }, availability: { type: 'string', enum: L.availability },
+      effort: { type: 'string', enum: L.effort }, limitations: { type: 'string', description: 'Weaknesses of the data, e.g. self-reporting.' } }, required: ['description'] } }, required: ['entry_id', 'evidence'] } },
   { name: 'select_entry', description: 'Select and scroll to an entry in the graph so the person sees what you are talking about.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'get_example', description: 'Return the full YAML of an example pathway from references/examples.', input_schema: { type: 'object', properties: { name: { type: 'string', enum: Object.keys(DATA.examples) } }, required: ['name'] } },
   { name: 'replace_pathway', description: 'Replace the whole document with the given YAML (all three blocks). Only when starting from scratch or when the person asked for it.', input_schema: { type: 'object', properties: { yaml: { type: 'string' } }, required: ['yaml'] } },
@@ -175,11 +177,15 @@ function checkEnums(fields) {
     if (!Array.isArray(fields.output_kinds)) problems.push('output_kinds must be a list');
     else for (const v of fields.output_kinds) if (!L.output_kinds.includes(v)) problems.push(`output_kinds value ${v} must be one of ${L.output_kinds.join(', ')}`);
   }
-  for (const i of fields.indicators || []) {
-    if (!i.name || !i.type) problems.push('every indicator needs name and type');
-    for (const [k, lst] of [['type', 'indicator_type'], ['collection_method', 'collection_method'], ['availability', 'availability'], ['effort', 'effort']]) if (i[k] != null && !L[lst].includes(i[k])) problems.push(`indicator ${k} must be one of ${L[lst].join(', ')}`);
+  const DATA_ENUMS = [['collection_method', 'collection_method'], ['availability', 'availability'], ['effort', 'effort']];
+  for (const i of [].concat(fields.indicators || [])) {
+    if (!i || !i.name || !i.type) problems.push('every indicator needs name and type');
+    // data attributes on an indicator are moved to an evidence afterwards (liftIndicators), so check them too
+    for (const [k, lst] of [['type', 'indicator_type'], ...DATA_ENUMS]) if (i && i[k] != null && !L[lst].includes(i[k])) problems.push(`indicator ${k} must be one of ${L[lst].join(', ')}`);
   }
-  for (const e of fields.evidence || []) if (e.type != null && !L.evidence_type.includes(e.type)) problems.push(`evidence type must be one of ${L.evidence_type.join(', ')}`);
+  for (const e of [].concat(fields.evidence || [])) {
+    for (const [k, lst] of [['type', 'evidence_type'], ...DATA_ENUMS]) if (e && e[k] != null && !L[lst].includes(e[k])) problems.push(`evidence ${k} must be one of ${L[lst].join(', ')}`);
+  }
   if (problems.length) throw new Error(problems.join('; '));
 }
 function applyFields(obj, fields, skip = []) {
@@ -236,18 +242,27 @@ function runTool(name, input) {
       checkEnums(fields);
       if (stage === 'inputs' && (fields.indicators || fields.evidence)) throw new Error('inputs have no indicators or evidence');
       const n = ops.addNode(stage, { ...fields, description, contributes_to: undefined });
+      const lifted = liftIndicators(doc, [], n);
       const errs = [];
       for (const t of contributes_to) try { ops.link(n.id, t); } catch (e) { errs.push(e.message); }
       for (const s of receives_from) try { ops.link(s, n.id); } catch (e) { errs.push(e.message); }
-      return `added ${n.id}${errs.length ? '; link problems: ' + errs.join('; ') : ''}; ${summarizeIssues()}`;
+      return `added ${n.id}${indSummary(n)}${lifted.length ? '; ' + lifted.join('; ') : ''}${errs.length ? '; link problems: ' + errs.join('; ') : ''}; ${summarizeIssues()}`;
     },
     update_entry: ({ id, fields }) => {
       const f = findNode(id);
       if (!f) throw new Error(`no entry with id ${id}`);
       checkEnums(fields);
       if (fields.contributes_to) for (const t of fields.contributes_to) { const b = findNode(t); if (!b || b.stage !== NEXT[f.stage]) throw new Error(`contributes_to ${t} is not an id in ${NEXT[f.stage] || '(none: impacts are the last stage)'}`); }
+      const oldIndIds = (f.node.indicators || []).map(i => i.id);
       applyFields(f.node, fields, ['id']);
-      return `updated ${id}${'id' in fields ? ' (ids are assigned by the editor and cannot be changed)' : ''}; ${summarizeIssues()}`;
+      if ('indicators' in fields && !('evidence' in fields)) {
+        // evidence must not point to removed indicators, whose ids may be given to new ones below
+        const keep = new Set((f.node.indicators || []).map(i => i && i.id).filter(Boolean));
+        const gone = oldIndIds.filter(x => !keep.has(x));
+        for (const e of f.node.evidence || []) if (e.indicator_ref) setKey(e, 'indicator_ref', e.indicator_ref.filter(r => !gone.includes(r)));
+      }
+      const lifted = liftIndicators(doc, [], f.node);
+      return `updated ${id}${'id' in fields ? ' (ids are assigned by the editor and cannot be changed)' : ''}${'indicators' in fields ? indSummary(f.node) : ''}${lifted.length ? '; ' + lifted.join('; ') : ''}; ${summarizeIssues()}`;
     },
     delete_entry: ({ id }) => { ops.deleteNode(id); if (state.sel && state.sel.id === id) state.sel = null; return `deleted ${id}; ${summarizeIssues()}`; },
     link: ({ from, to }) => { ops.link(from, to); return `linked ${from} → ${to}`; },
@@ -257,8 +272,9 @@ function runTool(name, input) {
       if (!f) throw new Error(`no entry with id ${entry_id}`);
       if (f.stage === 'inputs') throw new Error('inputs have no indicators');
       checkEnums({ indicators: [indicator] });
-      f.node.indicators = [...(f.node.indicators || []), indicator];
-      return `added indicator "${indicator.name}" to ${entry_id}`;
+      const ind = ops.addIndicator(f.node, indicator);
+      const lifted = liftIndicators(doc, [], f.node); // data_source etc. given here go to an evidence
+      return `added indicator ${ind.id} "${ind.name}" to ${entry_id}${lifted.length ? '; ' + lifted.join('; ') : '. Add an evidence with indicator_ref ["' + ind.id + '"] for where its data comes from.'}`;
     },
     add_evidence: ({ entry_id, evidence }) => {
       const f = findNode(entry_id);
@@ -266,8 +282,16 @@ function runTool(name, input) {
       if (f.stage === 'inputs') throw new Error('inputs have no evidence');
       if (!evidence.description) throw new Error('evidence needs a description');
       checkEnums({ evidence: [evidence] });
-      f.node.evidence = [...(f.node.evidence || []), evidence];
-      return `added evidence to ${entry_id}`;
+      const ev = { ...evidence };
+      if (ev.indicator_ref != null) {
+        ev.indicator_ref = [].concat(ev.indicator_ref).map(String);
+        const own = (f.node.indicators || []).map(i => i.id);
+        const bad = ev.indicator_ref.filter(r => !own.includes(r));
+        if (bad.length) throw new Error(`indicator_ref ${bad.join(', ')} ${bad.length > 1 ? 'are' : 'is'} not an indicator of ${entry_id}. Its indicators: ${(f.node.indicators || []).map(i => `${i.id} "${i.name}"`).join(', ') || 'none'}`);
+        if (!ev.indicator_ref.length) delete ev.indicator_ref;
+      }
+      f.node.evidence = [...(f.node.evidence || []), ev];
+      return `added evidence to ${entry_id}${ev.indicator_ref ? ' for ' + ev.indicator_ref.join(', ') : ''}`;
     },
     select_entry: ({ id }) => { if (!findNode(id)) throw new Error(`no entry with id ${id}`); setTimeout(() => select({ kind: 'node', id }, { scroll: true })); return 'selected'; },
     get_example: ({ name }) => { if (!DATA.examples[name]) throw new Error('unknown example'); return DATA.examples[name]; },
@@ -283,6 +307,7 @@ function runTool(name, input) {
   return T[name](checkToolInput(name, input));
 }
 
+const indSummary = n => (n.indicators || []).length ? `; indicators: ${n.indicators.map(i => `${i.id} "${trunc(i.name, 40)}"`).join(', ')}` : '';
 const isPlainObject = v => v != null && typeof v === 'object' && !Array.isArray(v);
 // Check the arguments against the tool's input_schema, so that a slip of the model gives it a
 // clear message (that it can act on) instead of a JavaScript error. Fixes obvious slips:

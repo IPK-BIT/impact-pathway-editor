@@ -155,3 +155,6 @@ body.dragover #canvasWrap { outline: 3px dashed var(--accent); outline-offset: -
 .type-help ul { margin: 2px 0 0; padding-left: 16px; }
 .type-help li { margin-bottom: 2px; }
 .load-notes { margin: 0 0 6px; padding-left: 18px; font-size: 12px; }
+.ind-data { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; margin-top: 2px; }
+.ind-data button { font-size: 12px; padding: 1px 6px; }
+details.card > summary code { font-size: 11px; white-space: nowrap; }

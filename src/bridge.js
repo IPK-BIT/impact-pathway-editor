@@ -23,7 +23,7 @@ Rules for this conversation:
 - Follow the interview rules of the skill: one question at a time, allowed values only, watch for the common mix-ups.
 - Whenever your reply changes the pathway, end it with the complete current pathway in exactly one \`\`\`yaml code block: schema_version: "${S.version}" (in quotes) and all three blocks (service_activity_metadata, assessment_context, pathway) with every entry, including the ones that did not change. Never write a partial pathway and never more than one YAML block in a reply. If nothing changed, write no YAML block.
 - Before you write the YAML, check it against the schema: required fields, allowed values, and contributes_to only pointing to ids in the next stage.
-- Keep existing ids. Give new entries the next free id of their stage: in-N, act-N, out-N, oc-N, im-N.
+- Keep existing ids. Give new entries the next free id of their stage: in-N, act-N, out-N, oc-N, im-N. New indicators get the next free ind-N (unique in the file); evidence points to its indicators with indicator_ref.
 - The files and scripts named in the skill are not available here. The schema, the example index and the example pathways are included below. Instead of running scripts/validate.py, check the rules yourself; the editor also checks the pathway when I import it. You cannot create Excel files here.
 - Keep your replies short: summarise what you changed in a sentence or two, then ask the next question.
 - Answer in my language. Field names and list values stay in English.

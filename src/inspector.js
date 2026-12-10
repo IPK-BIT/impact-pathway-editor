@@ -141,7 +141,7 @@ function renderNodeForm(host, stage, n) {
   if (stage !== 'inputs') {
     // indicators
     host.append(h('h3', { class: 'sec' }, `Indicators (${(n.indicators || []).length})`,
-      h('button', { onclick: () => { mutate(() => (n.indicators = [...(n.indicators || []), { name: '', type: 'quantitative' }])); openLast = 'ind'; renderSelection(); } }, '+ indicator')));
+      h('button', { onclick: () => { mutate(() => ops.addIndicator(n, { name: '', type: 'quantitative' })); openLast = 'ind'; renderSelection(); } }, '+ indicator')));
     if (!(n.indicators || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'indicators')));
     (n.indicators || []).forEach((ind, i) => host.append(indicatorCard(n, ind, i, uid)));
     // evidence
@@ -179,39 +179,73 @@ function linkSummary(title, nodes, owner) {
   return box;
 }
 
+const indLabel = (n, ref) => { const ind = (n.indicators || []).find(x => x.id === ref); return ind ? trunc(ind.name || ref, 34) : ref; };
+
 function indicatorCard(n, ind, i, uid) {
   const id = `${uid}.ind${i}`;
   const isLast = openLast === 'ind' && i === n.indicators.length - 1;
   const sum = h('span', { class: 'sum-text' }, ind.name || '(unnamed indicator)');
+  const evs = (n.evidence || []).filter(e => ind.id && (e.indicator_ref || []).includes(ind.id));
+  const addEv = () => { mutate(() => (n.evidence = [...(n.evidence || []), { indicator_ref: [ind.id], description: '' }])); openLast = 'ev'; renderSelection(); };
   const card = h('details', { class: 'card', open: isLast },
-    h('summary', {}, sum, h('span', { class: 'muted' }, ind.type || ''),
-      h('button', { title: 'remove indicator', onclick: e => { e.preventDefault(); mutate(() => setKey(n, 'indicators', n.indicators.filter((_, j) => j !== i))); renderSelection(); } }, '×')),
+    h('summary', {}, sum, h('code', { class: 'muted', title: 'Indicator id, assigned automatically' }, ind.id || ''), h('span', { class: 'muted' }, ind.type || ''),
+      h('button', { title: 'remove indicator', onclick: e => { e.preventDefault(); mutate(() => ops.deleteIndicator(n, i)); renderSelection(); } }, '×')),
     h('div', { class: 'card-body' },
-      field('Name', (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), null, true),
+      field('Name', (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), fieldHelp('indicator (shared)', 'name'), true),
       h('div', { class: 'row2' },
         field('Type', selectInput(ind, 'type', id, L.indicator_type), null, true),
         field('Unit', textInput(ind, 'unit', id))),
-      field('Data source', textInput(ind, 'data_source', id), fieldHelp('indicator (shared)', 'data_source')),
-      h('div', { class: 'row2' },
-        field('Collection method', selectInput(ind, 'collection_method', id, L.collection_method)),
-        field('Availability', selectInput(ind, 'availability', id, L.availability))),
-      h('div', { class: 'row2' },
-        field('Effort', selectInput(ind, 'effort', id, L.effort)),
-        field('Catalogue ref.', textInput(ind, 'catalog_ref', id))),
-      field('Limitations', textInput(ind, 'limitations', id, { multiline: true, rows: 2 }), fieldHelp('indicator (shared)', 'limitations'))));
+      field('Limitations of the measure', textInput(ind, 'limitations', id, { multiline: true, rows: 2 }), fieldHelp('indicator (shared)', 'limitations')),
+      field('Catalogue ref.', textInput(ind, 'catalog_ref', id)),
+      h('div', { class: 'ind-data' },
+        h('span', { class: 'muted' }, 'Data from: '),
+        evs.length ? evs.map(e => h('span', { class: 'linkchip', title: e.data_source || '' }, trunc(e.description || '(no description)', 40))) : h('span', { class: 'empty-note' }, 'no evidence yet '),
+        h('button', { type: 'button', title: 'Add an evidence that supplies the data for this indicator', onclick: addEv }, '+ evidence for it'))));
   return card;
+}
+// indicator_ref: the indicators of the same entry this evidence supplies data for
+function refChips(n, ev, uid) {
+  const wrapEl = h('div', { class: 'chips' });
+  const render = () => {
+    wrapEl.innerHTML = '';
+    const cur = ev.indicator_ref || [];
+    const own = (n.indicators || []).filter(i => i.id);
+    cur.forEach(r => {
+      const bad = !own.some(i => i.id === r);
+      wrapEl.append(h('span', { class: 'chip', title: bad ? 'not an indicator of this entry' : r }, (bad ? '⚠ ' : '') + indLabel(n, r),
+        h('button', { title: 'remove', onclick: () => { mutate(() => setKey(ev, 'indicator_ref', cur.filter(x => x !== r)), { keepInspector: true }); render(); } }, '×')));
+    });
+    const left = own.filter(i => !cur.includes(i.id));
+    if (left.length) {
+      const s = h('select', {}, opt('', '+ indicator'), left.map(i => opt(i.id, `${trunc(i.name || i.id, 40)} (${i.id})`)));
+      s.addEventListener('change', () => { if (s.value) { mutate(() => (ev.indicator_ref = [...cur, s.value]), { keepInspector: true }); render(); } });
+      wrapEl.append(s);
+    } else if (!cur.length) wrapEl.append(h('span', { class: 'empty-note' }, 'no indicators on this entry'));
+  };
+  render();
+  return wrapEl;
 }
 function evidenceCard(n, ev, i, uid) {
   const id = `${uid}.ev${i}`;
   const isLast = openLast === 'ev' && i === n.evidence.length - 1;
   const sum = h('span', { class: 'sum-text' }, ev.description || '(no description)');
+  const refs = (ev.indicator_ref || []).join(', ');
+  const H = k => fieldHelp('evidence (shared)', k);
   return h('details', { class: 'card', open: isLast },
-    h('summary', {}, sum, h('span', { class: 'muted' }, ev.type || ''),
+    h('summary', {}, sum, refs ? h('code', { class: 'muted', title: 'data for these indicators' }, '→ ' + refs) : null, h('span', { class: 'muted' }, ev.type || ''),
       h('button', { title: 'remove evidence', onclick: e => { e.preventDefault(); mutate(() => setKey(n, 'evidence', n.evidence.filter((_, j) => j !== i))); renderSelection(); } }, '×')),
     h('div', { class: 'card-body' },
-      field('Description', (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), fieldHelp('evidence (shared)', 'description'), true),
-      field('Type', selectInput(ev, 'type', id, L.evidence_type)),
-      field('Link', textInput(ev, 'link', id, { placeholder: 'https://…' }))));
+      field('Data for indicators', refChips(n, ev, id), H('indicator_ref')),
+      field('Description', (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), H('description'), true),
+      h('div', { class: 'row2' },
+        field('Type', selectInput(ev, 'type', id, L.evidence_type)),
+        field('Link', textInput(ev, 'link', id, { placeholder: 'https://…' }))),
+      field('Data source', textInput(ev, 'data_source', id), H('data_source')),
+      h('div', { class: 'row2' },
+        field('Collection method', selectInput(ev, 'collection_method', id, L.collection_method)),
+        field('Availability', selectInput(ev, 'availability', id, L.availability))),
+      field('Effort', selectInput(ev, 'effort', id, L.effort)),
+      field('Limitations of the data', textInput(ev, 'limitations', id, { multiline: true, rows: 2 }), H('limitations'))));
 }
 
 function addNodeUI(stage) {
