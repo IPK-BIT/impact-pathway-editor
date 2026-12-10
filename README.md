@@ -92,7 +92,17 @@ API keys are kept for the current tab only, unless you tick *Remember*, which st
 localStorage. Requests go straight from your browser to the provider; there is no server in between. The
 Anthropic SDK is loaded from `esm.sh` the first time you use Claude.
 
-Small local models make noticeably more mistakes with the tools than large hosted models. Check the result with *Check*, and use Undo.
+For OpenAI-compatible providers, ⚙ also has:
+
+- **Max. reply length** (default 16384 tokens; 0 = server default). Many servers use a small default, which thinking models
+  use up before they answer ("The model used up its output limit while thinking"). If the server rejects the value as too
+  large for the model, the editor retries without it.
+- **Thinking**: *off* asks thinking models such as Qwen3 to answer directly (`chat_template_kwargs.enable_thinking: false`,
+  understood by vLLM and SGLang). Replies come faster and are cut off less often. What the model thinks is shown folded
+  above its reply.
+
+Small local models make noticeably more mistakes with the tools than large hosted models. Check the result with *Check*, and use Undo. Instruct (non-thinking) models of medium size or larger work best with the tools. The tools catch common slips
+(an entry added twice, a link given in the wrong direction) and tell the model what to do instead.
 
 ## Hosting with a provided assistant
 
@@ -121,7 +131,7 @@ docker run -d --name impact-pathway-editor -p 8080:8080 \
 | `LLM_DEFAULT_MODEL` | first of `LLM_MODELS` | Model selected for new users. |
 | `LLM_LABEL`, `LLM_NOTE` | generic text | Name of the provider in ⚙, and the note shown under *About this provider*. |
 | `LLM_TOOLS` | `true` | `false` if the models do not support tool calling (the assistant then only chats). |
-| `LLM_MAX_TOKENS` | `8192` | Upper limit for the length of one reply. |
+| `LLM_MAX_TOKENS` | `16384` | Upper limit for the length of one reply, thinking included (also used when the editor sends none). |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | `20`, `500` | Requests per client IP (one chat turn with tools makes several requests). `0` switches a limit off. |
 | `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so that the client IP is taken from `X-Forwarded-For`. |
 | `PORT` | `8080` | Port inside the container. |

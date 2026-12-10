@@ -126,6 +126,10 @@ The person works in a browser-based graph editor that shows the pathway as five 
 - Ask before you delete entries the person wrote, or before you replace the whole pathway, unless they asked for it.
 - After a series of changes, run \`validate_pathway\` and fix what it reports or tell the person what still needs their input.
 - Keep chat replies short: the graph shows the content, so summarise what you changed in a sentence or two and then ask the next question. One question at a time.
+- Make the tool calls in the same reply in which you announce a change. Never end a reply with "I'll add …" without making the calls.
+- You can make several tool calls in one reply. Add entries in pathway order (inputs before activities, activities before outputs, …), so that the entries you link to already exist. Pass the links when you add an entry: \`receives_from\` with ids from the previous stage, \`contributes_to\` with ids from the next stage.
+- Each add_entry result gives the new id. Use it; do not add the same entry again. If you are unsure about the ids, call get_pathway.
+- Keep replies short and leave out long explanations, so that they are not cut off.
 - Refer to entries by their description and id, e.g. "Reviewed datasets published with a DOI (out-1)".
 - Ids of entries (in-1, act-1, …) and of indicators (ind-1, …) are assigned by the editor. Do not invent or change ids; use the ids that the tools return and that the YAML shows. Link an evidence to its indicators with indicator_ref.
 - The editor sets schema_version itself and lifts older files when they are loaded, so you never need scripts/migrate.py here.`,
@@ -241,12 +245,17 @@ function runTool(name, input) {
       if (!STAGES.includes(stage)) throw new Error(`stage must be one of ${STAGES.join(', ')}`);
       checkEnums(fields);
       if (stage === 'inputs' && (fields.indicators || fields.evidence)) throw new Error('inputs have no indicators or evidence');
+      // smaller models often add the same entry twice when they lose track of the ids
+      const norm = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const dup = doc.pathway[stage].find(x => norm(x.description) === norm(description));
+      if (dup) throw new Error(`this ${STAGE_SINGULAR[stage]} already exists as ${dup.id} "${trunc(dup.description, 60)}". Do not add it again; use ${dup.id} (update_entry or link).`);
       const n = ops.addNode(stage, { ...fields, description, contributes_to: undefined });
       const lifted = liftIndicators(doc, [], n);
-      const errs = [];
-      for (const t of contributes_to) try { ops.link(n.id, t); } catch (e) { errs.push(e.message); }
-      for (const s of receives_from) try { ops.link(s, n.id); } catch (e) { errs.push(e.message); }
-      return `added ${n.id}${indSummary(n)}${lifted.length ? '; ' + lifted.join('; ') : ''}${errs.length ? '; link problems: ' + errs.join('; ') : ''}; ${summarizeIssues()}`;
+      const links = [], errs = [];
+      for (const t of [...contributes_to, ...receives_from]) {
+        try { links.push(linkEither(n.id, t)); } catch (e) { errs.push(e.message); }
+      }
+      return `added ${STAGE_SINGULAR[stage]} ${n.id} "${trunc(description, 60)}"${links.length ? '; linked ' + links.join(', ') : ''}${indSummary(n)}${lifted.length ? '; ' + lifted.join('; ') : ''}${errs.length ? '; link problems: ' + errs.join('; ') : ''}; ${summarizeIssues()}`;
     },
     update_entry: ({ id, fields }) => {
       const f = findNode(id);
@@ -265,7 +274,7 @@ function runTool(name, input) {
       return `updated ${id}${'id' in fields ? ' (ids are assigned by the editor and cannot be changed)' : ''}${'indicators' in fields ? indSummary(f.node) : ''}${lifted.length ? '; ' + lifted.join('; ') : ''}; ${summarizeIssues()}`;
     },
     delete_entry: ({ id }) => { ops.deleteNode(id); if (state.sel && state.sel.id === id) state.sel = null; return `deleted ${id}; ${summarizeIssues()}`; },
-    link: ({ from, to }) => { ops.link(from, to); return `linked ${from} → ${to}`; },
+    link: ({ from, to }) => `linked ${linkEither(from, to)}`,
     unlink: ({ from, to }) => { ops.unlink(from, to); return `unlinked ${from} → ${to}`; },
     add_indicator: ({ entry_id, indicator }) => {
       const f = findNode(entry_id);
@@ -307,6 +316,16 @@ function runTool(name, input) {
   return T[name](checkToolInput(name, input));
 }
 
+// Link two entries of neighbouring stages in whichever direction fits, so that an id given in
+// contributes_to instead of receives_from (or from/to swapped) still gives the intended link.
+function linkEither(a, b) {
+  const fa = findNode(a), fb = findNode(b);
+  const missing = [fa ? null : a, fb ? null : b].filter(Boolean);
+  if (missing.length) throw new Error(`${missing.join(' and ')} ${missing.length > 1 ? 'do' : 'does'} not exist (yet). Add the entry first and use the id its add_entry result returns, then link with the link tool.`);
+  if (NEXT[fa.stage] === fb.stage) { ops.link(a, b); return `${a} → ${b}`; }
+  if (NEXT[fb.stage] === fa.stage) { ops.link(b, a); return `${b} → ${a}`; }
+  throw new Error(`${a} (${fa.stage}) and ${b} (${fb.stage}) are not in neighbouring stages; links only go from one stage to the next: ${STAGES.join(' → ')}`);
+}
 const indSummary = n => (n.indicators || []).length ? `; indicators: ${n.indicators.map(i => `${i.id} "${trunc(i.name, 40)}"`).join(', ')}` : '';
 const isPlainObject = v => v != null && typeof v === 'object' && !Array.isArray(v);
 // Check the arguments against the tool's input_schema, so that a slip of the model gives it a
@@ -400,6 +419,15 @@ function renderAsSettings() {
   const refresh = p.kind === 'openai' ? h('button', { type: 'button', title: 'Load the model list from the server', onclick: () => loadModelList(refresh) }, '↻') : null;
   host.append(field('Model', h('div', { style: 'display:flex;gap:4px' }, model, refresh), p.kind === 'openai' ? 'Pick from the list or type a model id.' : null), dl);
 
+  if (p.kind === 'openai') {
+    const mt = h('input', { type: 'number', min: 0, step: 1024, value: c.maxTokens ?? DEFAULT_MAX_TOKENS });
+    mt.addEventListener('change', () => { c.maxTokens = Math.max(0, parseInt(mt.value, 10) || 0); asst.noLimit = false; saveAsstSettings(); });
+    const th = h('select', { class: 'full' }, opt('default', 'model default', c.thinking || 'default'), opt('off', 'off (Qwen3 and similar)', c.thinking || 'default'));
+    th.addEventListener('change', () => { c.thinking = th.value; saveAsstSettings(); });
+    host.append(h('div', { class: 'row2' },
+      field('Max. reply length', mt, 'Tokens per reply, thinking included. 0 = server default.'),
+      field('Thinking', th, 'Off makes thinking models answer directly: faster, fewer cut-offs.')));
+  }
   if (p.kind === 'anthropic') {
     const effort = h('select', { class: 'full' }, ['low', 'medium', 'high', 'xhigh', 'max'].map(v => opt(v, v, s.effort)));
     effort.addEventListener('change', () => { s.effort = effort.value; saveAsstSettings(); });
@@ -541,6 +569,7 @@ const OPENAI_TOOLS = TOOLS.map(t => ({ type: 'function', function: { name: t.nam
 // Reasoning models on some servers put their thinking into the text; do not show or resend it.
 const stripThink = s => s.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/^\s+/, '');
 
+const DEFAULT_MAX_TOKENS = 16384;
 const openaiAdapter = {
   userMessage: (stateText, text) => ({ role: 'user', content: `${stateText}\n\n${text}` }),
   async turn(view) {
@@ -549,19 +578,36 @@ const openaiAdapter = {
     asst.abort = () => ctrl.abort();
     const body = { model: c.model, stream: true, messages: [{ role: 'system', content: systemPrompt(asst.settings.tools) }, ...asst.messages] };
     if (asst.settings.tools) body.tools = OPENAI_TOOLS;
+    // Without max_tokens many servers and gateways use a small default, which thinking models use up
+    // before they answer. 0 = leave it to the server.
+    const limit = c.maxTokens ?? DEFAULT_MAX_TOKENS;
+    if (limit > 0 && !asst.noLimit) body.max_tokens = limit;
+    if (c.thinking === 'off') body.chat_template_kwargs = { enable_thinking: false }; // Qwen3 & co. on vLLM / SGLang
     const headers = { 'Content-Type': 'application/json' };
     if (c.apiKey) headers.Authorization = 'Bearer ' + c.apiKey;
-    const res = await fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    let res = await fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    if (res.status === 400 && body.max_tokens) {
+      // a limit above what the model allows (context length) is an error on some servers: retry without it
+      const t = await res.text();
+      if (!/max_tokens|max_completion_tokens|context length|maximum context|too large|exceed/i.test(t)) throw new HttpError(400, t);
+      asst.noLimit = true;
+      delete body.max_tokens;
+      res = await fetch(c.baseUrl + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    }
     if (!res.ok) throw new HttpError(res.status, await res.text());
-    let raw = '', finish = null, started = false;
+    let raw = '', finish = null, started = false, reasoning = '';
     const calls = [];
     const handle = j => {
       if (j.error) throw new HttpError(j.error.code || 500, j.error.message || JSON.stringify(j.error));
       const ch = j.choices && j.choices[0];
       if (!ch) return;
       const d = ch.delta || ch.message || {};
+      const r = d.reasoning_content ?? d.reasoning;
+      if (typeof r === 'string' && r) { reasoning += r; view.thinking(reasoning); }
       if (d.content) {
         raw += d.content;
+        const think = /<think>([\s\S]*?)(<\/think>|$)/.exec(raw);
+        if (think && !reasoning) view.thinking(think[1]);
         const shown = stripThink(raw);
         if (shown) { if (!started) { view.newBubble(); started = true; } view.text(shown); }
       }
@@ -600,7 +646,8 @@ const openaiAdapter = {
     const message = { role: 'assistant', content };
     if (tcs.length) message.tool_calls = tcs.map(cl => ({ id: cl.id, type: 'function', function: { name: cl.name, arguments: cl.args || '{}' } }));
     const parsed = tcs.map(cl => { try { return { id: cl.id, name: cl.name, input: JSON.parse(cl.args || '{}') }; } catch { return { id: cl.id, name: cl.name, parseError: true }; } });
-    return { message, calls: parsed, stop: tcs.length ? 'tool' : finish === 'length' ? 'max' : 'end' };
+    const thought = reasoning.length || ((/<think>([\s\S]*?)(<\/think>|$)/.exec(raw) || [])[1] || '').length;
+    return { message, calls: parsed, stop: tcs.length ? 'tool' : finish === 'length' ? 'max' : 'end', thoughtOnly: !content && thought > 0, thought };
   },
   toolResults: rs => rs.map(r => ({ role: 'tool', tool_call_id: r.id, content: r.isError ? 'Error: ' + r.content : r.content })),
   describeError: e => describeOpenAIError(e),
@@ -615,6 +662,7 @@ function describeOpenAIError(e) {
     if (e.status === 401 || e.status === 403) return `The server rejected the API key (${e.status}). ${detail}`;
     if (e.status === 404) return `Not found (404): check the base URL and the model id. ${detail}`;
     if (e.status === 429) return `Rate limit reached (429). Wait a moment and try again. ${detail}`;
+    if (e.status === 400 && /chat_template_kwargs|enable_thinking/i.test(detail)) return `This server does not accept switching thinking off. Set “Thinking” back to “model default” in ⚙. (${detail})`;
     if (e.status === 400 && asst.settings.tools && /tool|function/i.test(detail)) return `This model or server does not seem to support tool calling. Choose another model, or untick “Let the assistant edit the graph” in the settings. (${detail})`;
     return `Server error ${e.status}: ${detail}`;
   }
@@ -646,19 +694,28 @@ async function sendUser(text) {
   asst.messages.push(ad.userMessage(editorStateBlock(), text));
   setBusy(true);
   let snapshotTaken = false;
-  let bubble = null;
+  let bubble = null, thinkEl = null;
   const view = {
     newBubble: () => { bubble = asLog(h('div', { class: 'msg assistant' })); },
+    thinking: t => {
+      if (!thinkEl) { thinkEl = asLog(h('details', { class: 'msg thinking' }, h('summary', {}, ''), h('div', { class: 'think-body' }))); }
+      thinkEl.firstChild.textContent = `Thinking… (${Math.round(t.length / 4)} tokens)`;
+      thinkEl.lastChild.textContent = t.length > 4000 ? '…' + t.slice(-4000) : t;
+      $('asLog').scrollTop = $('asLog').scrollHeight;
+    },
     text: t => { if (!bubble) view.newBubble(); bubble.innerHTML = renderMarkdown(t); $('asLog').scrollTop = $('asLog').scrollHeight; },
   };
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      bubble = null;
+      bubble = null; thinkEl = null;
       const r = await ad.turn(view);
+      if (thinkEl) thinkEl.firstChild.textContent = `Thought for about ${Math.round(r.thought / 4)} tokens`;
       asst.abort = null;
       asst.messages.push(r.message);
       if (r.stop === 'refusal') { asLog(h('div', { class: 'msg note' }, 'The model declined to continue this request.')); break; }
-      if (r.stop === 'max') asLog(h('div', { class: 'msg note' }, 'The reply hit the output limit and was cut off.'));
+      if (r.stop === 'max') asLog(h('div', { class: 'msg note' }, r.thoughtOnly
+        ? 'The model used up its output limit while thinking, before it answered. Raise “Max. reply length” in ⚙, switch “Thinking” off, or choose an instruct (non-thinking) model.'
+        : 'The reply hit the output limit and was cut off.' + (prov().kind === 'openai' ? ' You can raise “Max. reply length” in ⚙.' : '')));
       if (r.stop === 'pause') continue;
       if (!r.calls.length) break;
 
