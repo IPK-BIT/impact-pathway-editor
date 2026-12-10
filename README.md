@@ -57,6 +57,10 @@ links entries, adds indicators and evidence, sets metadata, validates, opens exa
 turn can be undone in one step. For models without tool calling, untick *Let the assistant edit the graph*; the
 assistant then suggests changes in the chat.
 
+When the assistant wants you to choose (a category, a type, suggested outcomes or indicators…), it shows the options as a
+small form in the chat: click one option, or tick several and press *Send*; you can always write your own answer instead.
+If a model lists options as plain text at the end of a question, the editor offers them as checkboxes too.
+
 ### Without an API key: copy & paste with any chat
 
 This is the default (on a hosted instance with a provided assistant, that one is the default). Choose *Copy & paste with any chat (no API key)* in the assistant settings. It works with any
