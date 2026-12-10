@@ -198,19 +198,38 @@ function runTool(name, input) {
       const v = validate();
       return v.length ? v.map(x => `${x.level.toUpperCase()} ${x.msg}`).join('\n') : 'VALID: no errors, warnings or hints';
     },
-    set_metadata: ({ section, fields }) => {
-      const target = doc[section];
-      if (section === 'service_activity_metadata') {
-        if (fields.category != null && !L.category.includes(fields.category)) throw new Error(`category must be one of ${L.category.join(', ')}`);
-        if (fields.type != null && !TYPES[fields.type]) throw new Error(`type must be one of ${Object.keys(TYPES).join(', ')}`);
-      } else {
-        for (const k of ['purpose', 'stakeholders']) for (const v of fields[k] || []) if (!L[k].includes(v)) throw new Error(`${k} value ${v} must be one of ${L[k].join(', ')}`);
-        if (fields.timing != null && !L.timing.includes(fields.timing)) throw new Error(`timing must be one of ${L.timing.join(', ')}`);
+    set_metadata: input => {
+      const SECTIONS = { service_activity_metadata: KEY_ORDER.meta, assessment_context: KEY_ORDER.ctx };
+      let { section, fields } = input;
+      // Smaller models sometimes put the fields next to `section`, or leave `section` out.
+      if (!isPlainObject(fields)) fields = Object.fromEntries(Object.entries(input).filter(([k]) => !['section', 'fields'].includes(k)));
+      const groups = {};
+      if (SECTIONS[section]) groups[section] = fields;
+      else {
+        for (const [k, v] of Object.entries(fields)) {
+          const sec = Object.keys(SECTIONS).find(x => SECTIONS[x].includes(k));
+          if (!sec) throw new Error(`section must be service_activity_metadata or assessment_context, and ${k} is not a field of either. Fields of service_activity_metadata: ${KEY_ORDER.meta.join(', ')}. Fields of assessment_context: ${KEY_ORDER.ctx.join(', ')}.`);
+          (groups[sec] = groups[sec] || {})[k] = v;
+        }
       }
-      const oldTitle = target.title;
-      applyFields(target, fields, ['id']);
-      if (section === 'service_activity_metadata') syncMetaId(target, oldTitle);
-      return `ok; ${summarizeIssues()}`;
+      const given = Object.values(groups).flatMap(g => Object.keys(g)).filter(k => k !== 'id');
+      if (!given.length) throw new Error('no fields given. Example: {"section": "service_activity_metadata", "fields": {"type": "single_training_course"}}');
+      for (const [sec, f] of Object.entries(groups)) {
+        if (sec === 'service_activity_metadata') {
+          if (f.category != null && !L.category.includes(f.category)) throw new Error(`category must be one of ${L.category.join(', ')}`);
+          if (f.type != null && !TYPES[f.type]) throw new Error(`type must be one of ${Object.keys(TYPES).join(', ')}`);
+        } else {
+          for (const k of ['purpose', 'stakeholders']) for (const v of [].concat(f[k] || [])) if (!L[k].includes(v)) throw new Error(`${k} value ${v} must be one of ${L[k].join(', ')}`);
+          if (f.timing != null && !L.timing.includes(f.timing)) throw new Error(`timing must be one of ${L.timing.join(', ')}`);
+        }
+      }
+      for (const [sec, f] of Object.entries(groups)) {
+        const target = (doc[sec] = isPlainObject(doc[sec]) ? doc[sec] : {});
+        const oldTitle = target.title;
+        applyFields(target, f, ['id']);
+        if (sec === 'service_activity_metadata') syncMetaId(target, oldTitle);
+      }
+      return `ok: set ${given.join(', ')}; ${summarizeIssues()}`;
     },
     add_entry: ({ stage, description, fields = {}, contributes_to = [], receives_from = [] }) => {
       if (!STAGES.includes(stage)) throw new Error(`stage must be one of ${STAGES.join(', ')}`);
@@ -260,8 +279,38 @@ function runTool(name, input) {
       return `pathway replaced${notes.length ? ` (changed while loading: ${notes.join('; ')})` : ''}; ${summarizeIssues()}`;
     },
   };
-  if (!T[name]) throw new Error(`unknown tool ${name}`);
-  return T[name](input || {});
+  if (!T[name]) throw new Error(`unknown tool ${name}. Available: ${Object.keys(T).join(', ')}`);
+  return T[name](checkToolInput(name, input));
+}
+
+const isPlainObject = v => v != null && typeof v === 'object' && !Array.isArray(v);
+// Check the arguments against the tool's input_schema, so that a slip of the model gives it a
+// clear message (that it can act on) instead of a JavaScript error. Fixes obvious slips:
+// objects or lists sent as JSON strings, and a single value where a list is expected.
+function checkToolInput(name, input) {
+  const tool = TOOLS.find(t => t.name === name);
+  input = isPlainObject(input) ? { ...input } : {};
+  const props = (tool && tool.input_schema.properties) || {};
+  const usage = () => `Expected arguments: ${JSON.stringify(Object.fromEntries(Object.entries(props).map(([k, v]) => [k, v.enum ? v.enum.join(' | ') : v.type])))}${tool.input_schema.required ? `; required: ${tool.input_schema.required.join(', ')}` : ''}.`;
+  for (const [k, sch] of Object.entries(props)) {
+    let v = input[k];
+    if (v == null) continue;
+    if ((sch.type === 'object' || sch.type === 'array') && typeof v === 'string') {
+      try { v = JSON.parse(v); } catch { if (sch.type === 'array') v = [v]; }
+    }
+    if (sch.type === 'array' && !Array.isArray(v)) v = [v];
+    if (sch.type === 'object' && !isPlainObject(v)) throw new Error(`${k} must be an object. ${usage()}`);
+    if (sch.type === 'string' && typeof v !== 'string') {
+      if (typeof v === 'number' || typeof v === 'boolean') v = String(v);
+      else throw new Error(`${k} must be a string. ${usage()}`);
+    }
+    if (sch.enum && !sch.enum.includes(v)) throw new Error(`${k} must be one of ${sch.enum.join(', ')} (got ${JSON.stringify(v)}). ${usage()}`);
+    input[k] = v;
+  }
+  const missing = ((tool && tool.input_schema.required) || []).filter(k => input[k] == null || input[k] === '');
+  // set_metadata also accepts the fields without `fields` and guesses the section (see there)
+  if (missing.length && !(name === 'set_metadata' && missing.every(k => k === 'section' || k === 'fields'))) throw new Error(`missing ${missing.join(', ')}. ${usage()}`);
+  return input;
 }
 const READ_ONLY_TOOLS = new Set(['get_pathway', 'validate_pathway', 'get_example', 'select_entry']);
 
