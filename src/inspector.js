@@ -19,6 +19,43 @@ const opt = (v, label, cur) => h('option', { value: v, selected: v === cur ? 'se
 function field(label, control, help, required) {
   return h('div', { class: 'field' }, h('label', {}, label, required ? h('span', { class: 'req', title: 'required' }, '*') : null), control, help ? h('div', { class: 'help' }, help) : null);
 }
+// a '?' that shows a popup at once on hover or keyboard focus (the native title tooltip waits ~1 s);
+// the popup sits on <body> with fixed position so the scrolling panel cannot clip it
+function hintQ(heading, content) {
+  const q = h('span', { class: 'hint-q', tabindex: 0, role: 'button', 'aria-label': heading }, '?');
+  let pop = null;
+  const show = () => {
+    if (pop) return;
+    pop = h('div', { class: 'hint-pop', role: 'tooltip' }, h('div', { class: 'hint-pop-head' }, heading), content());
+    document.body.append(pop);
+    const r = q.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, m = 8;
+    const left = Math.max(m, Math.min(r.left + r.width / 2 - pw / 2, innerWidth - pw - m));
+    const below = r.bottom + 6 + ph <= innerHeight - m;
+    pop.style.left = left + 'px';
+    pop.style.top = (below ? r.bottom + 6 : Math.max(m, r.top - 6 - ph)) + 'px';
+  };
+  const hide = () => { pop?.remove(); pop = null; };
+  q.addEventListener('mouseenter', show); q.addEventListener('mouseleave', hide);
+  q.addEventListener('focus', show); q.addEventListener('blur', hide);
+  q.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  q.addEventListener('click', e => e.preventDefault()); // a click on the label must not do anything else
+  return q;
+}
+// adds a '?' with a plain text to the label of a field (nothing if there is no text)
+// values: optional list of allowed values, shown with their one-line descriptions under the text
+function hinted(fieldEl, heading, text, values) {
+  const desc = values ? listDescOf(values) : {};
+  if (text || values) fieldEl.querySelector('label').append(hintQ(heading, () => h('div', {},
+    text ? h('div', {}, text) : null,
+    values ? h('ul', { style: text ? 'margin-top:6px' : null }, values.map(v => h('li', {}, h('strong', {}, v), desc[v] ? ': ' + desc[v] : ''))) : null)));
+  return fieldEl;
+}
+// shows only the values in a select made by selectInput: the '?' next to its label shows their descriptions
+function plainOptions(sel, values) {
+  for (const o of sel.options) if (o.value && values.includes(o.value)) o.textContent = o.value;
+  sel.removeAttribute('title');
+  return sel;
+}
 // key identifies the field for undo merging
 function textInput(obj, key, uid, { multiline = false, rows = 3, placeholder = '', onCommit } = {}) {
   const el = h(multiline ? 'textarea' : 'input', { type: multiline ? null : 'text', rows: multiline ? rows : null, placeholder, value: obj[key] ?? '' });
@@ -128,11 +165,11 @@ function renderNodeForm(host, stage, n) {
       h('button', { title: 'Move down', disabled: idx === arr.length - 1, onclick: () => mutate(() => ops.move(n.id, idx + 1)) }, '↓'),
       h('button', { class: 'danger', title: 'Delete this entry (Delete key)', onclick: () => deleteSelected() }, 'Delete'))));
 
-  host.append(field('Description', textInput(n, 'description', uid, { multiline: true }), fieldHelp(sec, 'description'), true));
+  host.append(field(fieldLabel(sec, 'description'), textInput(n, 'description', uid, { multiline: true }), fieldHelp(sec, 'description'), true));
 
   for (const k of STAGE_FIELDS[stage]) {
-    if (k === 'output_kinds') host.append(field('Output kinds', chipList(n, k, uid, L.output_kinds), fieldHelp(sec, k), true));
-    else host.append(field(k.replace(/_/g, ' '), selectInput(n, k, uid, L[NODE_ENUMS[k]]), fieldHelp(sec, k), isRequired(sec, k)));
+    if (k === 'output_kinds') host.append(field(fieldLabel(sec, k), chipList(n, k, uid, L.output_kinds), fieldHelp(sec, k), true));
+    else host.append(field(fieldLabel(sec, k), selectInput(n, k, uid, L[NODE_ENUMS[k]]), fieldHelp(sec, k), isRequired(sec, k)));
   }
 
   // links are edited in the graph; here they are only listed
@@ -143,12 +180,12 @@ function renderNodeForm(host, stage, n) {
 
   if (stage !== 'inputs') {
     // indicators
-    host.append(h('h3', { class: 'sec' }, `Indicators (${(n.indicators || []).length})`,
+    host.append(h('h3', { class: 'sec' }, `${fieldLabel(sec, 'indicators')} (${(n.indicators || []).length})`,
       h('button', { onclick: () => { mutate(() => ops.addIndicator(n, { name: '', type: 'quantitative' })); openLast = 'ind'; renderSelection(); } }, '+ indicator')));
     if (!(n.indicators || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'indicators')));
     (n.indicators || []).forEach((ind, i) => host.append(indicatorCard(n, ind, i, uid)));
     // evidence
-    host.append(h('h3', { class: 'sec' }, `Evidence (${(n.evidence || []).length})`,
+    host.append(h('h3', { class: 'sec' }, `${fieldLabel(sec, 'evidence')} (${(n.evidence || []).length})`,
       h('button', { onclick: () => { mutate(() => (n.evidence = [...(n.evidence || []), { description: '' }])); openLast = 'ev'; renderSelection(); } }, '+ evidence')));
     if (!(n.evidence || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'evidence')));
     (n.evidence || []).forEach((ev, i) => host.append(evidenceCard(n, ev, i, uid)));
@@ -182,6 +219,7 @@ function linkSummary(title, nodes, owner) {
   return box;
 }
 
+const IL = k => fieldLabel('indicator (shared)', k), EL = k => fieldLabel('evidence (shared)', k);
 const indLabel = (n, ref) => { const ind = (n.indicators || []).find(x => x.id === ref); return ind ? trunc(ind.name || ref, 34) : ref; };
 
 function indicatorCard(n, ind, i, uid) {
@@ -194,12 +232,12 @@ function indicatorCard(n, ind, i, uid) {
     h('summary', {}, sum, h('code', { class: 'muted', title: 'Indicator id, assigned automatically' }, ind.id || ''), h('span', { class: 'muted' }, ind.type || ''),
       h('button', { title: 'remove indicator', onclick: e => { e.preventDefault(); mutate(() => ops.deleteIndicator(n, i)); renderSelection(); } }, '×')),
     h('div', { class: 'card-body' },
-      field('Name', (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), fieldHelp('indicator (shared)', 'name'), true),
+      field(IL('name'), (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), fieldHelp('indicator (shared)', 'name'), true),
       h('div', { class: 'row2' },
-        field('Type', selectInput(ind, 'type', id, L.indicator_type), null, true),
-        field('Unit', textInput(ind, 'unit', id))),
-      field('Limitations of the measure', textInput(ind, 'limitations', id, { multiline: true, rows: 2 }), fieldHelp('indicator (shared)', 'limitations')),
-      field('Catalogue ref.', textInput(ind, 'catalog_ref', id)),
+        field(IL('type'), selectInput(ind, 'type', id, L.indicator_type), null, true),
+        field(IL('unit'), textInput(ind, 'unit', id))),
+      field(IL('limitations'), textInput(ind, 'limitations', id, { multiline: true, rows: 2 }), fieldHelp('indicator (shared)', 'limitations')),
+      field(IL('catalog_ref'), textInput(ind, 'catalog_ref', id)),
       h('div', { class: 'ind-data' },
         h('span', { class: 'muted' }, 'Data from: '),
         evs.length ? evs.map(e => h('span', { class: 'linkchip', title: e.data_source || '' }, trunc(e.description || '(no description)', 40))) : h('span', { class: 'empty-note' }, 'no evidence yet '),
@@ -238,17 +276,17 @@ function evidenceCard(n, ev, i, uid) {
     h('summary', {}, sum, refs ? h('code', { class: 'muted', title: 'data for these indicators' }, '→ ' + refs) : null, h('span', { class: 'muted' }, ev.type || ''),
       h('button', { title: 'remove evidence', onclick: e => { e.preventDefault(); mutate(() => setKey(n, 'evidence', n.evidence.filter((_, j) => j !== i))); renderSelection(); } }, '×')),
     h('div', { class: 'card-body' },
-      field('Data for indicators', refChips(n, ev, id), H('indicator_ref')),
-      field('Description', (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), H('description'), true),
+      field(EL('indicator_ref'), refChips(n, ev, id), H('indicator_ref')),
+      field(EL('description'), (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), H('description'), true),
       h('div', { class: 'row2' },
-        field('Type', selectInput(ev, 'type', id, L.evidence_type)),
-        field('Link', textInput(ev, 'link', id, { placeholder: 'https://…' }))),
-      field('Data source', textInput(ev, 'data_source', id), H('data_source')),
+        field(EL('type'), selectInput(ev, 'type', id, L.evidence_type)),
+        field(EL('link'), textInput(ev, 'link', id, { placeholder: 'https://…' }))),
+      field(EL('data_source'), textInput(ev, 'data_source', id), H('data_source')),
       h('div', { class: 'row2' },
-        field('Collection method', selectInput(ev, 'collection_method', id, L.collection_method)),
-        field('Availability', selectInput(ev, 'availability', id, L.availability))),
-      field('Effort', selectInput(ev, 'effort', id, L.effort)),
-      field('Limitations of the data', textInput(ev, 'limitations', id, { multiline: true, rows: 2 }), H('limitations'))));
+        field(EL('collection_method'), selectInput(ev, 'collection_method', id, L.collection_method)),
+        field(EL('availability'), selectInput(ev, 'availability', id, L.availability))),
+      field(EL('effort'), selectInput(ev, 'effort', id, L.effort)),
+      field(EL('limitations'), textInput(ev, 'limitations', id, { multiline: true, rows: 2 }), H('limitations'))));
 }
 
 function addNodeUI(stage) {
@@ -277,46 +315,46 @@ function renderOverview() {
   host.innerHTML = '';
   const m = doc.service_activity_metadata, c = doc.assessment_context;
   const sm = 'service_activity_metadata', sc = 'assessment_context';
-  host.append(h('h3', { class: 'sec' }, 'Service or activity'));
+  host.append(h('h3', { class: 'sec' }, 'Basic Information Of The Service or Activity'));
   const titleInp = h('input', { type: 'text', value: m.title ?? '' });
   const idShow = h('code', {}, m.id || '');
   titleInp.addEventListener('input', () => mutate(() => { const old = m.title; setKey(m, 'title', titleInp.value); syncMetaId(m, old); idShow.textContent = m.id; }, { key: 'meta.title', keepInspector: true }));
-  host.append(field('Title', titleInp, fieldHelp(sm, 'title'), true));
+  host.append(hinted(field(fieldLabel(sm, 'title'), titleInp), fieldLabel(sm, 'title'), fieldHelp(sm, 'title')));
   const catSel = selectInput(m, 'category', 'meta', L.category);
+  plainOptions(catSel, L.category);
   catSel.addEventListener('change', () => {
     // a type from another category no longer fits; clear it so the person picks a matching one
     if (m.type && TYPES[m.type] && TYPES[m.type].category !== m.category) mutate(() => delete m.type, { keepInspector: true });
     renderOverview();
   });
   const types = Object.keys(TYPES).filter(t => !m.category || TYPES[t].category === m.category);
-  const typeSel = h('select', { class: 'full' }, opt('', '—', m.type ?? ''), types.map(t => { const o = opt(t, `${t} (${TYPES[t].rhythm})`, m.type); if (TYPES[t].description) o.title = TYPES[t].description; return o; }));
+  const typeSel = h('select', { class: 'full' }, opt('', '—', m.type ?? ''), types.map(t => opt(t, t, m.type)));
   if (m.type && !types.includes(m.type)) typeSel.append(opt(m.type, `${m.type} (does not match category)`, m.type));
   typeSel.addEventListener('change', () => { mutate(() => { setKey(m, 'type', typeSel.value); if (typeSel.value && !m.category) m.category = TYPES[typeSel.value].category; }, { keepInspector: true }); renderOverview(); });
-  host.append(h('div', { class: 'row2' }, field('Category', catSel, null, true), field('Type', typeSel, null, true)));
-  // the description of the chosen type, or all types of the category to choose from
-  const typeInfo = m.type && TYPES[m.type] && TYPES[m.type].description
-    ? h('div', { class: 'help type-help' }, h('strong', {}, m.type + ': '), TYPES[m.type].description)
-    : m.category && types.some(t => TYPES[t].description)
-      ? h('div', { class: 'help type-help' }, h('ul', {}, types.map(t => h('li', {}, h('strong', {}, t + ': '), TYPES[t].description || ''))))
-      : h('div', { class: 'help' }, fieldHelp(sm, 'type'));
-  typeInfo.style.margin = '-6px 0 10px';
-  host.append(typeInfo);
-  host.append(field('Description', textInput(m, 'description', 'meta', { multiline: true }), fieldHelp(sm, 'description'), true));
-  host.append(field('Target audience', textInput(m, 'target_audience', 'meta'), fieldHelp(sm, 'target_audience'), true));
+  const typeField = field(fieldLabel(sm, 'type'), typeSel);
+  // '?' next to the label: hovering shows the types to choose from (those of the chosen category, else all)
+  typeField.querySelector('label').append(hintQ('Types', () => h('ul', {}, types.map(t =>
+    h('li', {}, h('strong', {}, t), ` (${TYPES[t].rhythm})`, TYPES[t].description ? ': ' + TYPES[t].description : '')))));
+  const catField = field(fieldLabel(sm, 'category'), catSel);
+  const catDesc = listDescOf(L.category);
+  catField.querySelector('label').append(hintQ('Categories', () => h('ul', {}, L.category.map(c =>
+    h('li', {}, h('strong', {}, c), catDesc[c] ? ': ' + catDesc[c] : '')))));
+  host.append(h('div', { class: 'row2' }, catField, typeField));
+  host.append(hinted(field(fieldLabel(sm, 'description'), textInput(m, 'description', 'meta', { multiline: true })), fieldLabel(sm, 'description'), fieldHelp(sm, 'description')));
+  host.append(hinted(field(fieldLabel(sm, 'target_audience'), textInput(m, 'target_audience', 'meta')), fieldLabel(sm, 'target_audience'), fieldHelp(sm, 'target_audience')));
   host.append(h('div', { class: 'row2' },
-    field('id', h('div', { style: 'padding:6px 0' }, idShow), 'Assigned automatically from the title.'),
-    field('Language', textInput(m, 'language', 'meta', { placeholder: 'en' }), null, true)));
-  host.append(h('div', { class: 'help', style: 'margin:-4px 0 10px' }, `Schema version ${doc.schema_version ?? '(missing)'}${doc.schema_version === S.version ? '' : ` · this editor writes ${S.version}`}`));
-  host.append(field('License (of this entry)', textInput(m, 'license', 'meta', { placeholder: 'e.g. CC-BY-4.0' }), fieldHelp(sm, 'license')));
+    hinted(field(fieldLabel(sm, 'id'), h('div', { style: 'padding:6px 0' }, idShow)), fieldLabel(sm, 'id'), fieldHelp(sm, 'id') + ' Assigned automatically from the title.'),
+    hinted(field(fieldLabel(sm, 'language'), textInput(m, 'language', 'meta', { placeholder: 'en' })), fieldLabel(sm, 'language'), fieldHelp(sm, 'language'))));
+  host.append(hinted(field(fieldLabel(sm, 'license'), textInput(m, 'license', 'meta', { placeholder: 'e.g. CC-BY-4.0' })), fieldLabel(sm, 'license'), fieldHelp(sm, 'license')));
 
-  host.append(h('h3', { class: 'sec' }, 'Assessment context'));
-  host.append(field('Purpose', chipList(c, 'purpose', 'ctx', L.purpose, { markFirst: true }), fieldHelp(sc, 'purpose')));
-  host.append(field('Stakeholders', chipList(c, 'stakeholders', 'ctx', L.stakeholders), fieldHelp(sc, 'stakeholders')));
+  host.append(h('h3', { class: 'sec' }, `Assessment context of the impact pathway (schema ${S.version})`));
+  host.append(hinted(field(fieldLabel(sc, 'purpose'), chipList(c, 'purpose', 'ctx', L.purpose, { markFirst: true })), fieldLabel(sc, 'purpose'), fieldHelp(sc, 'purpose'), L.purpose));
+  host.append(hinted(field(fieldLabel(sc, 'stakeholders'), chipList(c, 'stakeholders', 'ctx', L.stakeholders)), fieldLabel(sc, 'stakeholders'), fieldHelp(sc, 'stakeholders'), L.stakeholders));
   host.append(h('div', { class: 'row2' },
-    field('Timing', selectInput(c, 'timing', 'ctx', L.timing)),
-    field('Domain', textInput(c, 'domain', 'ctx'))));
-  host.append(field('Infrastructure', textInput(c, 'infrastructure', 'ctx'), fieldHelp(sc, 'infrastructure')));
-  host.append(field('Key actors', chipList(c, 'key_actors', 'ctx', null, { placeholder: 'type + Enter' }), fieldHelp(sc, 'key_actors')));
+    hinted(field(fieldLabel(sc, 'timing'), plainOptions(selectInput(c, 'timing', 'ctx', L.timing), L.timing)), fieldLabel(sc, 'timing'), fieldHelp(sc, 'timing'), L.timing),
+    hinted(field(fieldLabel(sc, 'domain'), textInput(c, 'domain', 'ctx')), fieldLabel(sc, 'domain'), fieldHelp(sc, 'domain'))));
+  host.append(hinted(field(fieldLabel(sc, 'infrastructure'), textInput(c, 'infrastructure', 'ctx')), fieldLabel(sc, 'infrastructure'), fieldHelp(sc, 'infrastructure')));
+  host.append(hinted(field(fieldLabel(sc, 'key_actors'), chipList(c, 'key_actors', 'ctx', null, { placeholder: 'type + Enter' })), fieldLabel(sc, 'key_actors'), fieldHelp(sc, 'key_actors')));
   const issues = validate().filter(x => x.id === '@meta');
   if (issues.length) { host.append(h('h3', { class: 'sec' }, 'Check')); issues.forEach(x => host.append(issueEl(x, false))); }
 }

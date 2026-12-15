@@ -35,6 +35,11 @@ function fieldHelp(section, field) {
   const f = (S.fields[section] || {})[field];
   return f ? f.description : '';
 }
+// display label of a field, from the skill's schema.json ("label"); falls back to the field name
+function fieldLabel(section, field) {
+  const f = (S.fields[section] || {})[field];
+  return (f && f.label) || field.replace(/_/g, ' ').replace(/^./, ch => ch.toUpperCase());
+}
 function isRequired(section, field) {
   const f = (S.fields[section] || {})[field];
   return !!f && f.required.startsWith('required');
