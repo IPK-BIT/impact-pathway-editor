@@ -334,12 +334,12 @@ function showTip(id) {
   const row = (label, val) => (val ? `<div class="tip-row"><span>${esc(label)}</span>${esc(val)}</div>` : '');
   const out = [`<div class="tip-head"><span class="tip-stage">${STAGE_SINGULAR[f.stage]} · ${esc(n.id)}</span></div>`,
     `<div class="tip-desc">${esc(n.description || '(no description)')}</div>`];
-  if (f.stage === 'inputs') out.push(row('kind', n.kind));
-  if (n.output_kinds) out.push(row('output kinds', n.output_kinds.join(', ')));
-  out.push(row('change in', n.change_in), row('impact area', n.impact_area && n.impact_area.replace(/_/g, ' ')), row('timeframe', n.timeframe));
+  if (f.stage === 'inputs') out.push(row(fieldLabel(f.stage, 'kind'), n.kind));
+  if (n.output_kinds) out.push(row(fieldLabel(f.stage, 'output_kinds'), n.output_kinds.join(', ')));
+  out.push(row(fieldLabel(f.stage, 'change_in'), n.change_in), row(fieldLabel(f.stage, 'impact_area'), n.impact_area && n.impact_area.replace(/_/g, ' ')), row(fieldLabel(f.stage, 'timeframe'), n.timeframe));
   if (f.stage !== 'inputs') {
     const inds = n.indicators || [], evs = n.evidence || [];
-    out.push(`<div class="tip-sec">Indicators (${inds.length})</div>`);
+    out.push(`<div class="tip-sec">${esc(fieldLabel(f.stage, 'indicators'))} (${inds.length})</div>`);
     if (!inds.length) out.push('<div class="tip-none">none yet</div>');
     const nice = v => v && String(v).replace(/_/g, ' ');
     const name = r => { const i = inds.find(x => x.id === r); return i ? i.name || r : r; };
@@ -348,7 +348,7 @@ function showTip(id) {
       const data = evs.filter(e => (e.indicator_ref || []).includes(i.id)).map(e => e.description).filter(Boolean);
       out.push(`<div class="tip-item"><strong>${esc(i.name || '(unnamed)')}</strong>${meta ? `<div class="tip-meta">${esc(meta)}</div>` : ''}${data.length ? `<div class="tip-meta">data: ${esc(data.join('; '))}</div>` : ''}${i.limitations ? `<div class="tip-meta tip-lim">limits: ${esc(i.limitations)}</div>` : ''}</div>`);
     }
-    out.push(`<div class="tip-sec">Evidence (${evs.length})</div>`);
+    out.push(`<div class="tip-sec">${esc(fieldLabel(f.stage, 'evidence'))} (${evs.length})</div>`);
     if (!evs.length) out.push('<div class="tip-none">none yet</div>');
     for (const e of evs) {
       const meta = [nice(e.collection_method), nice(e.availability), e.effort && `effort ${e.effort}`].filter(Boolean).join(' · ');
