@@ -4,10 +4,10 @@ const G = {
   FAMILY: '"Helvetica Neue", Helvetica, Arial, sans-serif',
 };
 const STAGE_COLORS = {
-  inputs:     { fill: '#f1f3f5', stroke: '#c3cad1', head: '#5f6b76' },
-  activities: { fill: '#eef2f8', stroke: '#b5c3d8', head: '#4f6788' },
-  outputs:    { fill: '#edf5f2', stroke: '#a9cbbf', head: '#3f7865' },
-  outcomes:   { fill: '#fcefe8', stroke: '#e7b49b', head: '#c0622f' },
+  inputs:     { fill: '#e4e8ed', stroke: '#8e9bab', head: '#4a5868' },
+  activities: { fill: '#dbe7fb', stroke: '#7ea3dd', head: '#2f5c9e' },
+  outputs:    { fill: '#d6f0e3', stroke: '#64b48f', head: '#23704f' },
+  outcomes:   { fill: '#fdecc4', stroke: '#e2b23f', head: '#8f6400' },
   impacts:    { fill: '#d0673a', stroke: '#b4542b', head: '#c0622f', text: '#ffffff', sub: '#fde3d6' },
 };
 const STAGE_ICON = { inputs: '→', activities: '⚙', outputs: '◆', outcomes: '◎', impacts: '✷' };
