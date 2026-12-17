@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the single-file Impact Pathway Editor.
 
-Inlines the CSS, the JavaScript sources, js-yaml and the skill's references
+Inlines the CSS, the JavaScript sources, the user guide (src/help.md), js-yaml and the skill's references
 (schema.json, schema.md, index.md, SKILL.md and all example YAML files) into
 impact-pathway-editor.html, which can then be opened directly from disk.
 
@@ -20,7 +20,7 @@ import subprocess
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "src"
 SKILL_CANDIDATES = [HERE / "impact-pathway-interview", HERE.parent / "impact-pathway-interview"]
-JS_ORDER = ["core.js", "graph.js", "inspector.js", "assistant.js", "bridge.js", "main.js"]
+JS_ORDER = ["core.js", "graph.js", "inspector.js", "assistant.js", "bridge.js", "help.js", "main.js"]
 
 
 def read(p):
@@ -64,6 +64,7 @@ def main():
         "index_md": read(ref / "index.md"),
         "choices_md": read(ref / "choices.md") if (ref / "choices.md").is_file() else "",
         "skill_md": read(skill / "SKILL.md"),
+        "help_md": read(SRC / "help.md"),
         "examples": examples,
         "version": version,
     }

@@ -13,7 +13,7 @@
   <div class="brand">Impact Pathway Editor <span id="appVersion" class="app-version"></span> <span id="docTitle" class="doc-title"></span></div>
   <div class="tb-group">
     <button data-act="new" title="Start an empty pathway">New</button>
-    <button data-act="open" title="Open a YAML file (or drop it on the window)">Open…</button>
+    <button data-act="open" title="Open a YAML file (or drop it on the window)">Open YAML</button>
     <select id="exampleSelect" title="Load an example pathway"><option value="">Examples…</option></select>
     <button data-act="save" class="primary" title="Download as YAML (Ctrl/Cmd+S)">Save YAML</button>
   </div>
@@ -30,9 +30,9 @@
     <button data-act="zoomin" title="Zoom in">+</button>
   </div>
   <div class="tb-group right">
-    <button id="checkBadge" data-act="check" class="badge" title="Schema check"></button>
     <button data-act="details" id="detailsToggle" title="Show or hide the details panel">Details</button>
     <button data-act="assistant" id="assistantToggle" title="Show or hide the AI assistant">Assistant</button>
+    <button data-act="help" title="Open the user guide">Help</button>
   </div>
   <input type="file" id="fileInput" accept=".yaml,.yml,text/yaml" hidden>
 </header>
@@ -47,7 +47,7 @@
     <nav class="tabs">
       <button data-tab="selection">Selection</button>
       <button data-tab="overview">Overview</button>
-      <button data-tab="check">Check</button>
+      <button data-tab="check">Check <span id="checkStatus"></span></button>
       <button data-tab="yaml">YAML</button>
       <button class="panel-close" data-close="inspector" title="Hide this panel">×</button>
     </nav>
@@ -80,6 +80,17 @@
     </form>
   </aside>
 </main>
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="help-head">
+    <strong id="helpTitle">Help</strong>
+    <span class="spacer"></span>
+    <button type="button" class="panel-close" title="Close (Escape)">×</button>
+  </div>
+  <div class="help-cols">
+    <nav></nav>
+    <div class="help-body" tabindex="0"></div>
+  </div>
+</dialog>
 <div id="toast"></div>
 <script>
 /*__JSYAML__*/

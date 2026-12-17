@@ -220,6 +220,7 @@ function renderBridge() {
 function initBridge() {
   // Ctrl/Cmd+V anywhere outside a text field imports a pasted chat reply
   window.addEventListener('paste', e => {
+    if (helpOpen()) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
     if (!text) return;

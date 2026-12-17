@@ -12,7 +12,7 @@ onChange(info => {
   document.getElementById('docTitle').textContent = doc.service_activity_metadata.title ? '· ' + doc.service_activity_metadata.title : '';
   if (state.sel && state.sel.kind === 'node' && !findNode(state.sel.id)) state.sel = null;
   drawGraph();
-  updateBadge();
+  updateCheckStatus();
   if (!info.keepInspector || state.tab === 'check' || state.tab === 'yaml') renderTab();
 });
 
@@ -52,7 +52,7 @@ function initToolbar() {
     zoomin: () => setZoom(view.zoom * 1.15),
     zoomout: () => setZoom(view.zoom / 1.15),
     zoomfit: zoomFit,
-    check: () => { setPanel('inspector', true); setTab('check'); },
+    help: openHelp,
     details: () => setPanel('inspector', document.getElementById('inspector').hidden),
     assistant: () => {
       const open = document.getElementById('assistant').hidden;
@@ -84,6 +84,7 @@ function initToolbar() {
   window.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
 
   window.addEventListener('keydown', e => {
+    if (helpOpen()) return; // the dialog covers the editor; Escape closes it
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveYaml(); return; }

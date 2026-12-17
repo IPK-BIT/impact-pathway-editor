@@ -56,6 +56,16 @@ function plainOptions(sel, values) {
   sel.removeAttribute('title');
   return sel;
 }
+// field of a schema section with its description (and allowed values) behind a '?' next to the label
+function schemaField(section, key, control, { values, required } = {}) {
+  if (values && control.tagName === 'SELECT') plainOptions(control, values);
+  return hinted(field(fieldLabel(section, key), control, null, required), fieldLabel(section, key), fieldHelp(section, key), values);
+}
+// '?' for a section heading (nothing if the schema has no description)
+function headingHint(section, key) {
+  const text = fieldHelp(section, key);
+  return text ? hintQ(fieldLabel(section, key), () => h('div', {}, text)) : null;
+}
 // key identifies the field for undo merging
 function textInput(obj, key, uid, { multiline = false, rows = 3, placeholder = '', onCommit } = {}) {
   const el = h(multiline ? 'textarea' : 'input', { type: multiline ? null : 'text', rows: multiline ? rows : null, placeholder, value: obj[key] ?? '' });
@@ -165,29 +175,26 @@ function renderNodeForm(host, stage, n) {
       h('button', { title: 'Move down', disabled: idx === arr.length - 1, onclick: () => mutate(() => ops.move(n.id, idx + 1)) }, '↓'),
       h('button', { class: 'danger', title: 'Delete this entry (Delete key)', onclick: () => deleteSelected() }, 'Delete'))));
 
-  host.append(field(fieldLabel(sec, 'description'), textInput(n, 'description', uid, { multiline: true }), fieldHelp(sec, 'description'), true));
+  host.append(schemaField(sec, 'description', textInput(n, 'description', uid, { multiline: true }), { required: true }));
 
   for (const k of STAGE_FIELDS[stage]) {
-    if (k === 'output_kinds') host.append(field(fieldLabel(sec, k), chipList(n, k, uid, L.output_kinds), fieldHelp(sec, k), true));
-    else host.append(field(fieldLabel(sec, k), selectInput(n, k, uid, L[NODE_ENUMS[k]]), fieldHelp(sec, k), isRequired(sec, k)));
+    if (k === 'output_kinds') host.append(schemaField(sec, k, chipList(n, k, uid, L.output_kinds), { values: L.output_kinds, required: true }));
+    else host.append(schemaField(sec, k, selectInput(n, k, uid, L[NODE_ENUMS[k]]), { values: L[NODE_ENUMS[k]], required: isRequired(sec, k) }));
   }
 
   // links are edited in the graph; here they are only listed
-  host.append(h('h3', { class: 'sec' }, 'Links'));
+  host.append(h('h3', { class: 'sec' }, 'Links', hintQ('Links', () => h('div', {}, 'To add a link, drag the ● handle on the right edge of an entry onto an entry in the next column. To remove one, click the link and press Delete, or drag onto the linked entry again.'))));
   if (PREV[stage]) host.append(linkSummary('Receives from', doc.pathway[PREV[stage]].filter(o => (o.contributes_to || []).includes(n.id))));
   if (NEXT[stage]) host.append(linkSummary('Contributes to', (n.contributes_to || []).map(t => findNode(t) ? findNode(t).node : { id: t, missing: true }), n));
-  host.append(h('p', { class: 'help' }, 'To add a link, drag the ● handle on the right edge of an entry onto an entry in the next column. To remove one, click the link and press Delete, or drag onto the linked entry again.'));
 
   if (stage !== 'inputs') {
     // indicators
-    host.append(h('h3', { class: 'sec' }, `${fieldLabel(sec, 'indicators')} (${(n.indicators || []).length})`,
+    host.append(h('h3', { class: 'sec' }, `${fieldLabel(sec, 'indicators')} (${(n.indicators || []).length})`, headingHint(sec, 'indicators'),
       h('button', { onclick: () => { mutate(() => ops.addIndicator(n, { name: '', type: 'quantitative' })); openLast = 'ind'; renderSelection(); } }, '+ indicator')));
-    if (!(n.indicators || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'indicators')));
     (n.indicators || []).forEach((ind, i) => host.append(indicatorCard(n, ind, i, uid)));
     // evidence
-    host.append(h('h3', { class: 'sec' }, `${fieldLabel(sec, 'evidence')} (${(n.evidence || []).length})`,
+    host.append(h('h3', { class: 'sec' }, `${fieldLabel(sec, 'evidence')} (${(n.evidence || []).length})`, headingHint(sec, 'evidence'),
       h('button', { onclick: () => { mutate(() => (n.evidence = [...(n.evidence || []), { description: '' }])); openLast = 'ev'; renderSelection(); } }, '+ evidence')));
-    if (!(n.evidence || []).length) host.append(h('p', { class: 'empty-note' }, fieldHelp(sec, 'evidence')));
     (n.evidence || []).forEach((ev, i) => host.append(evidenceCard(n, ev, i, uid)));
   }
   // unknown keys are kept and shown
@@ -219,7 +226,7 @@ function linkSummary(title, nodes, owner) {
   return box;
 }
 
-const IL = k => fieldLabel('indicator (shared)', k), EL = k => fieldLabel('evidence (shared)', k);
+const IS = 'indicator (shared)', ES = 'evidence (shared)';
 const indLabel = (n, ref) => { const ind = (n.indicators || []).find(x => x.id === ref); return ind ? trunc(ind.name || ref, 34) : ref; };
 
 function indicatorCard(n, ind, i, uid) {
@@ -232,12 +239,12 @@ function indicatorCard(n, ind, i, uid) {
     h('summary', {}, sum, h('code', { class: 'muted', title: 'Indicator id, assigned automatically' }, ind.id || ''), h('span', { class: 'muted' }, ind.type || ''),
       h('button', { title: 'remove indicator', onclick: e => { e.preventDefault(); mutate(() => ops.deleteIndicator(n, i)); renderSelection(); } }, '×')),
     h('div', { class: 'card-body' },
-      field(IL('name'), (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), fieldHelp('indicator (shared)', 'name'), true),
+      schemaField(IS, 'name', (() => { const el = textInput(ind, 'name', id); el.addEventListener('input', () => (sum.textContent = el.value || '(unnamed indicator)')); return el; })(), { required: true }),
       h('div', { class: 'row2' },
-        field(IL('type'), selectInput(ind, 'type', id, L.indicator_type), null, true),
-        field(IL('unit'), textInput(ind, 'unit', id))),
-      field(IL('limitations'), textInput(ind, 'limitations', id, { multiline: true, rows: 2 }), fieldHelp('indicator (shared)', 'limitations')),
-      field(IL('catalog_ref'), textInput(ind, 'catalog_ref', id)),
+        schemaField(IS, 'type', selectInput(ind, 'type', id, L.indicator_type), { values: L.indicator_type, required: true }),
+        schemaField(IS, 'unit', textInput(ind, 'unit', id))),
+      schemaField(IS, 'limitations', textInput(ind, 'limitations', id, { multiline: true, rows: 2 })),
+      schemaField(IS, 'catalog_ref', textInput(ind, 'catalog_ref', id)),
       h('div', { class: 'ind-data' },
         h('span', { class: 'muted' }, 'Data from: '),
         evs.length ? evs.map(e => h('span', { class: 'linkchip', title: e.data_source || '' }, trunc(e.description || '(no description)', 40))) : h('span', { class: 'empty-note' }, 'no evidence yet '),
@@ -271,22 +278,21 @@ function evidenceCard(n, ev, i, uid) {
   const isLast = openLast === 'ev' && i === n.evidence.length - 1;
   const sum = h('span', { class: 'sum-text' }, ev.description || '(no description)');
   const refs = (ev.indicator_ref || []).join(', ');
-  const H = k => fieldHelp('evidence (shared)', k);
   return h('details', { class: 'card', open: isLast },
     h('summary', {}, sum, refs ? h('code', { class: 'muted', title: 'data for these indicators' }, '→ ' + refs) : null, h('span', { class: 'muted' }, ev.type || ''),
       h('button', { title: 'remove evidence', onclick: e => { e.preventDefault(); mutate(() => setKey(n, 'evidence', n.evidence.filter((_, j) => j !== i))); renderSelection(); } }, '×')),
     h('div', { class: 'card-body' },
-      field(EL('indicator_ref'), refChips(n, ev, id), H('indicator_ref')),
-      field(EL('description'), (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), H('description'), true),
+      schemaField(ES, 'indicator_ref', refChips(n, ev, id)),
+      schemaField(ES, 'description', (() => { const el = textInput(ev, 'description', id, { multiline: true, rows: 2 }); el.addEventListener('input', () => (sum.textContent = el.value || '(no description)')); return el; })(), { required: true }),
       h('div', { class: 'row2' },
-        field(EL('type'), selectInput(ev, 'type', id, L.evidence_type)),
-        field(EL('link'), textInput(ev, 'link', id, { placeholder: 'https://…' }))),
-      field(EL('data_source'), textInput(ev, 'data_source', id), H('data_source')),
+        schemaField(ES, 'type', selectInput(ev, 'type', id, L.evidence_type), { values: L.evidence_type }),
+        schemaField(ES, 'link', textInput(ev, 'link', id, { placeholder: 'https://…' }))),
+      schemaField(ES, 'data_source', textInput(ev, 'data_source', id)),
       h('div', { class: 'row2' },
-        field(EL('collection_method'), selectInput(ev, 'collection_method', id, L.collection_method)),
-        field(EL('availability'), selectInput(ev, 'availability', id, L.availability))),
-      field(EL('effort'), selectInput(ev, 'effort', id, L.effort)),
-      field(EL('limitations'), textInput(ev, 'limitations', id, { multiline: true, rows: 2 }), H('limitations'))));
+        schemaField(ES, 'collection_method', selectInput(ev, 'collection_method', id, L.collection_method), { values: L.collection_method }),
+        schemaField(ES, 'availability', selectInput(ev, 'availability', id, L.availability), { values: L.availability })),
+      schemaField(ES, 'effort', selectInput(ev, 'effort', id, L.effort), { values: L.effort }),
+      schemaField(ES, 'limitations', textInput(ev, 'limitations', id, { multiline: true, rows: 2 }))));
 }
 
 function addNodeUI(stage) {
@@ -305,7 +311,12 @@ function addNodeUI(stage) {
 function deleteSelected() {
   const s = state.sel;
   if (!s) return;
-  if (s.kind === 'node') { mutate(() => ops.deleteNode(s.id)); toast(`Deleted ${s.id} (Undo with Ctrl/Cmd+Z)`); select(null); }
+  if (s.kind === 'node') {
+    const f = findNode(s.id);
+    const text = f && f.node.description ? ` “${trunc(f.node.description, 80)}”` : '';
+    if (!confirm(`Delete ${s.id}${text}? Its links, indicators and evidence are deleted too. (It can be restored with Undo.)`)) return;
+    mutate(() => ops.deleteNode(s.id)); toast(`Deleted ${s.id} (Undo with Ctrl/Cmd+Z)`); select(null);
+  }
   else if (s.kind === 'edge') { mutate(() => ops.unlink(s.from, s.to)); select(null); }
 }
 
@@ -379,12 +390,15 @@ function renderCheck() {
   host.append(h('p', { class: 'muted' }, 'Errors and warnings follow scripts/validate.py. Hints are editor suggestions based on the interview rules of the skill; they are not schema violations.'));
   for (const lvl of ['error', 'warning', 'hint']) issues.filter(x => x.level === lvl).forEach(x => host.append(issueEl(x)));
 }
-function updateBadge() {
+// Validation result shown next to the title of the Check tab
+function updateCheckStatus() {
   const issues = validate();
-  const e = issues.filter(x => x.level === 'error').length, w = issues.filter(x => x.level === 'warning').length;
-  const b = document.getElementById('checkBadge');
-  b.textContent = e ? `✕ ${e} error${e > 1 ? 's' : ''}${w ? `, ${w} warn.` : ''}` : w ? `✓ valid · ${w} warn.` : '✓ valid';
-  b.className = 'badge ' + (e ? 'bad' : 'ok');
+  const cnt = l => issues.filter(x => x.level === l).length;
+  const e = cnt('error');
+  const el = document.getElementById('checkStatus');
+  el.textContent = e ? `(${e} error${e > 1 ? 's' : ''})` : '(Valid)';
+  el.className = e ? 'bad' : 'ok';
+  el.parentElement.title = `Schema check: ${e} errors, ${cnt('warning')} warnings, ${cnt('hint')} hints`;
 }
 
 // ---------- YAML tab ----------

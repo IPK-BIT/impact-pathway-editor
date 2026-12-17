@@ -43,18 +43,9 @@ from a static site such as GitHub Pages, it finds no backend and does not show t
 
 ## Using the editor
 
-- **Open / save YAML**: *Open…*, drag a file onto the window, or load a built-in example. *Save YAML* writes the file with keys in schema order and empty fields left out. Fields the editor does not know are kept, and *Check* lists them as hints.
-- **Schema versions**: the editor follows the schema version of the skill it was built with (see `schema_version` in the skill's `references/schema.json`) and always saves that version. Older files (no `schema_version`, i.e. 0.9) are lifted when they are opened, as the skill's `scripts/migrate.py` does: missing ids are added, and moved or renamed types are fixed. *Check* lists every change; save to keep them.
-- **Add entries** with *+ Add* at the bottom of each column. Ids (`in-1`, `act-2`, …) are assigned automatically. The pathway id follows the title.
-- **Edit an entry**: click it and edit it on the right (description, kind / output_kinds / change_in / impact_area / timeframe, indicators, evidence). Value lists come from the skill's `schema.json`. Indicators get ids (`ind-1`, …) automatically. An evidence says where the data of one or more indicators of the same entry comes from (*Data for indicators*, `data_source`, `collection_method`, `availability`, `effort`); *+ evidence for it* on an indicator creates one that is already linked.
-- **Links** are edited in the graph only. Drag the ● handle on the right edge of an entry onto an entry in the next column to link them. Dragging onto an entry that is already linked removes the link. You can also click a link and press Delete.
-- **Hover** over an entry to see its indicators and evidence, with everything up- and downstream highlighted.
-- **Reorder** entries by dragging them up or down. *Tidy* reorders all columns to reduce crossing links.
-- **Check** runs the rules of the skill's `scripts/validate.py` live, plus hints based on the interview rules (an output worded like an indicator, an outcome without `change_in`, `;` in an outcome that may mix two changes, entries without indicators or evidence).
-- **YAML tab**: edit the raw YAML and apply it.
-- **Export** the graph as PNG (2×) or SVG.
-- **Panels**: show or hide the *Details* and *Assistant* panels with the buttons in the toolbar or their ×. Drag the edge of a panel to resize it, and double-click the edge to reset its width. The assistant's settings fold into one line; click it to open them.
-- **Undo / redo** with Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Save with Ctrl/Cmd+S.
+Click **Help** in the toolbar. The user guide is built into the editor and also works offline. It covers a quick start,
+what an impact pathway is, how to use the editor, all fields and their allowed values, the assistant and the keyboard
+shortcuts. Its source is [`src/help.md`](src/help.md).
 
 ## Assistant (optional)
 
@@ -72,7 +63,7 @@ The options come from the skill's `references/choices.md`: with tool calling, th
 matters (e.g. the main purpose first), the form numbers the options in the order you tick them. If a model lists options
 as plain text at the end of a question, the editor offers them as checkboxes too.
 
-Value lists in the *Details* panel show the one-line description of every value (from the skill's `schema.json`).
+In the *Details* panel, hover over the **?** next to a field to see its description and the one-line description of every value (from the skill's `schema.json`).
 
 ### Without an API key: copy & paste with any chat
 
@@ -200,7 +191,7 @@ python3 build.py                 # writes impact-pathway-editor.html
 ```
 
 - `server/server.py`: the optional backend for hosting with a provided assistant. `Dockerfile` builds the image with it.
-- `src/`: sources. `core.js` holds the model, YAML and validation. `graph.js` holds the SVG graph and export. `inspector.js` holds the side panel. `assistant.js` holds the providers and tools. `main.js` wires everything together. `template.html` and `style.css` hold the page and its styles.
+- `src/`: sources. `core.js` holds the model, YAML and validation. `graph.js` holds the SVG graph and export. `inspector.js` holds the side panel. `assistant.js` holds the providers and tools. `help.md` is the user guide and `help.js` shows it; the field reference in it is generated from the skill's `schema.json`. `main.js` wires everything together. `template.html` and `style.css` hold the page and its styles.
 - `impact-pathway-interview/`: the skill, as a git submodule. `build.py` embeds its `references/schema.json`, `schema.md`, `index.md`, `SKILL.md` and every `references/examples/*.yaml`. New examples appear in the *Examples* menu after a rebuild. Without the submodule, `build.py` looks for `../impact-pathway-interview`, or takes a path: `python3 build.py path/to/skill`.
 - `vendor/js-yaml.min.js`: [js-yaml](https://github.com/nodeca/js-yaml) 4.1.0 (MIT).
 - In the browser console, `IPE` gives access to the document and the operations (`IPE.doc`, `IPE.validate()`, `IPE.toYaml()`, …).
