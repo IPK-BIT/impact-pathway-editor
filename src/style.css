@@ -207,6 +207,9 @@ details.card > summary code { font-size: 11px; white-space: nowrap; }
 .help-body li { margin-bottom: 5px; }
 .help-body code { background: #f1f3f5; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
 .help-body a { color: var(--accent-dark); }
+.help-shot { margin: 4px 0 16px; }
+.help-shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.help-shot figcaption { margin-top: 5px; font-size: 12px; color: var(--muted); }
 .help-body .req { color: var(--accent); margin-left: 2px; }
 .help-field { padding: 8px 0; border-top: 1px solid var(--line); }
 .help-field:first-child { border-top: none; }

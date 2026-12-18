@@ -21,7 +21,14 @@ function helpFields() {
     }))));
 }
 // renderMarkdown has one heading level and no links, which is all the chat needs; the guide adds links
-const helpMarkdown = md => renderMarkdown(md).replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+// and screenshots: ![caption](help/name.webp), embedded by build.py from src/help/
+const helpImage = (alt, name) => {
+  const img = DATA.help_images && DATA.help_images[name];
+  if (!img) return '';
+  return `<figure class="help-shot"><img src="${img.src}" alt="${alt}"${img.width ? ` width="${img.width}"` : ''}>${alt ? `<figcaption>${alt}</figcaption>` : ''}</figure>`;
+};
+const helpMarkdown = md => renderMarkdown(md).replace(/<p>!\[([^\]]*)\]\(help\/([\w.-]+)\)<\/p>/g, (_, alt, name) => helpImage(alt, name))
+  .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
 
 const helpOpen = () => document.getElementById('help').open;
 function openHelp() {

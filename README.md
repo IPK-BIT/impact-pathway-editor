@@ -192,6 +192,14 @@ python3 build.py                 # writes impact-pathway-editor.html
 
 - `server/server.py`: the optional backend for hosting with a provided assistant. `Dockerfile` builds the image with it.
 - `src/`: sources. `core.js` holds the model, YAML and validation. `graph.js` holds the SVG graph and export. `inspector.js` holds the side panel. `assistant.js` holds the providers and tools. `help.md` is the user guide and `help.js` shows it; the field reference in it is generated from the skill's `schema.json`. `main.js` wires everything together. `template.html` and `style.css` hold the page and its styles.
+- `src/help/`: the screenshots of the user guide, embedded into the HTML file by `build.py`. In `help.md`, `![caption](help/name.webp)` on a line of its own shows one. `tools/help-screenshots.cjs` takes them again from the built editor with headless Chrome, for example after a change to the interface:
+
+  ```sh
+  python3 build.py
+  npm install --prefix /tmp/ipe-shots puppeteer-core
+  NODE_PATH=/tmp/ipe-shots/node_modules node tools/help-screenshots.cjs   # CHROME=… for another browser
+  python3 build.py
+  ```
 - `impact-pathway-interview/`: the skill, as a git submodule. `build.py` embeds its `references/schema.json`, `schema.md`, `index.md`, `SKILL.md` and every `references/examples/*.yaml`. New examples appear in the *Examples* menu after a rebuild. Without the submodule, `build.py` looks for `../impact-pathway-interview`, or takes a path: `python3 build.py path/to/skill`.
 - `vendor/js-yaml.min.js`: [js-yaml](https://github.com/nodeca/js-yaml) 4.1.0 (MIT).
 - In the browser console, `IPE` gives access to the document and the operations (`IPE.doc`, `IPE.validate()`, `IPE.toYaml()`, …).

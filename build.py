@@ -13,6 +13,7 @@ The version shown in the editor defaults to `git describe --tags --always --dirt
 Run the build again whenever the schema, the skill text or the examples change.
 """
 import argparse
+import base64
 import json
 import pathlib
 import subprocess
@@ -49,6 +50,16 @@ def find_skill(arg):
                      "impact-pathway-interview folder.")
 
 
+def help_images():
+    """The screenshots of the user guide (src/help/), as data URIs: the editor stays one file."""
+    types = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml"}
+    folder = SRC / "help"
+    widths = json.loads(read(folder / "widths.json")) if (folder / "widths.json").is_file() else {}
+    return {p.name: {"src": f"data:{types[p.suffix]};base64," + base64.b64encode(p.read_bytes()).decode("ascii"),
+                     "width": widths.get(p.name)}
+            for p in sorted(folder.glob("*")) if p.suffix in types}
+
+
 def main():
     ap = argparse.ArgumentParser(description="Build impact-pathway-editor.html")
     ap.add_argument("skill", nargs="?", help="path to the impact-pathway-interview skill folder")
@@ -65,6 +76,7 @@ def main():
         "choices_md": read(ref / "choices.md") if (ref / "choices.md").is_file() else "",
         "skill_md": read(skill / "SKILL.md"),
         "help_md": read(SRC / "help.md"),
+        "help_images": help_images(),
         "examples": examples,
         "version": version,
     }

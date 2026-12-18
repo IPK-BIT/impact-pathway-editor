@@ -2,11 +2,15 @@
 
 The editor shows an impact pathway as a graph with five columns, from inputs on the left to impacts on the right.
 
+![The editor with the Summer School example: the graph on the left, the Details panel on the right.](help/editor.webp)
+
 1. **Start.** Click *New* for an empty pathway, or pick one under *Examples…* to see what a finished one looks like.
 2. **Describe the service or activity.** Fill in the *Overview* tab on the right: title, category, type, description and target audience.
 3. **Add entries.** Click *+ Add* at the bottom of each column and describe the entry on the right. Every column needs at least one.
 4. **Link them.** Drag the ● handle on the right edge of an entry onto an entry in the next column.
 5. **Check and save.** The *Check* tab lists what is still missing. *Save YAML* downloads the pathway as a file, which you can open again later with *Open YAML*.
+
+![Hovering over the ? next to Category lists the categories to choose from.](help/tooltip.webp)
 
 Hover over a **?** next to a field to see what it means. Your work is also kept in this browser, but only the saved file is safe if you clear the browser data or switch computers.
 
@@ -42,14 +46,20 @@ Activities, outputs, outcomes and impacts can have **indicators** (what you meas
 - **Reorder:** drag an entry up or down. *Tidy* reorders all columns so that fewer links cross.
 - **Look closer:** hover over an entry to see its indicators and evidence. Everything connected to it is highlighted.
 
+![Hovering over an output: its indicators and evidence appear, and the entries it is connected to stay highlighted.](help/hover.webp)
+
 ## Links
 
 - **Add:** drag the ● handle on the right edge of an entry onto an entry in the next column.
 - **Remove:** click the link and press Delete, or drag onto the linked entry again.
 
+![Dragging the handle of an activity onto an output. The entry under the pointer gets a dashed frame.](help/link.webp)
+
 ## Indicators and evidence
 
 Add them in the *Selection* tab with *+ indicator* and *+ evidence*. Inputs have neither. An evidence can supply the data for one or more indicators of the same entry: choose them under *Data for Indicators*, or click *+ evidence for it* on an indicator to create an evidence that is already linked.
+
+![An outcome in the Selection tab, with two indicators and one evidence. Click a row to open it.](help/selection.webp)
 
 ## Check
 
@@ -58,6 +68,8 @@ The result is shown next to the tab title: *(Valid)* or the number of errors. Cl
 - **Errors** are violations of the schema, such as a missing required field.
 - **Warnings** point out things that are probably not intended.
 - **Hints** are suggestions, for example when an output is worded like an indicator. You can ignore them.
+
+![The Check tab with errors, warnings and hints.](help/check.webp)
 
 ## Files
 
@@ -86,6 +98,8 @@ The assistant is a chat with a language model. It can interview you, suggest ent
 - **Provided by this site:** only on websites that offer a model of their own, where it may have a different name. Needs no API key.
 - **Your own API key:** for Anthropic (Claude), the GWDG Academic Cloud or another OpenAI-compatible server.
 - **A local model:** with Ollama or LM Studio on your own computer.
+
+![Copy and paste with any chat: copy the prompt, paste it into a chat, and bring the answer back.](help/assistant.webp)
 
 Except with copy & paste, the assistant can change the graph directly if the model supports it. You can undo all changes of one reply in one step. Check what it suggests: models make mistakes, and small ones make more.
 
